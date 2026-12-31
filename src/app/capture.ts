@@ -7,8 +7,10 @@
  *   · 用户点「📷」→ 变成待发送的截图，跟文字一起发给模型
  *   · 模型调用 capture_page 工具 → 作为工具结果的图片块回给模型
  *
- * 只拍当前这一页，不拍整块长板 —— 一页一屏，所见即所得，
- * 用户圈住的那一块本来就在这一屏里。
+ * **拍整页，而不是只拍当前屏幕**：一页内容可能比屏幕高（真机实测
+ * 屏幕 309px、页内容 526px），只拍视口的话，屏幕下方的手写/圈画模型看不到，
+ * 用户就会觉得"我明明写了它却不知道"。
+ * 所以用 rasterizeBoard(full:true) 把当前页的完整内容拍下来，再按像素上限等比缩小。
  */
 
 import { rasterizeBoard } from '../ui/rasterize';
@@ -43,7 +45,14 @@ export function createCaptureService(state: AppState, view: BoardView): CaptureS
         throw new Error('白板还在启动');
       }
 
-      const shot = await rasterizeBoard({ board: view.boardEl, viewport: view.scroller });
+      const shot = await rasterizeBoard({
+        board: view.boardEl,
+        viewport: view.scroller,
+        full: true,
+        // 模型对单图有预算；整页可能比屏幕高好几倍，给到 4M 像素
+        // 既不会太大，文字在手机上缩放后还能看清
+        maxPixels: 4_000_000,
+      });
       const mime = shot.blob.type === '' ? 'image/png' : shot.blob.type;
       const attachmentId = makeId('att');
 

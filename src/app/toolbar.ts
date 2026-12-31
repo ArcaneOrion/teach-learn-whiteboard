@@ -32,11 +32,14 @@ function bindRadioGroup(selector: string, onPick: (el: HTMLElement) => void): vo
 export function createToolbar(state: AppState, el: AppElements, view: BoardView): AppToolbar {
   function applyTool(): void {
     state.inkStyle.erase = state.tool === 'eraser';
+    // 手形工具：墨迹层不接指针事件，手指/笔直接落到下面的滚动容器 →
+    // 原生单指滑动（带惯性），而不是在板上画线
+    el.canvas.classList.toggle('is-panning', state.tool === 'pan');
   }
 
   bindRadioGroup('[data-tool]', (picked) => {
     const tool = picked.dataset['tool'];
-    if (tool === 'pen' || tool === 'eraser') {
+    if (tool === 'pen' || tool === 'eraser' || tool === 'pan') {
       state.tool = tool;
       applyTool();
     }

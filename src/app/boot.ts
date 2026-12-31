@@ -239,6 +239,8 @@ async function onBoardReady(deps: BootDeps, isNewSession: boolean, loadedCount: 
 
   // 长按检测。放在 attachInkInput 之后 —— 两者互不干扰，但顺序清楚了更好读
   el.canvas.addEventListener('pointerdown', (e) => {
+    // 手形工具下墨迹层不接事件，也不该弹反馈菜单
+    if (state.tool === 'pan') return;
         feedback.beginPress(e.clientX, e.clientY);
   });
 
