@@ -141,9 +141,9 @@ export class ContentLayer {
     const list = document.createElement('ul');
     list.className = 'board-hint__list';
     for (const line of [
-      '直接用手指或笔在上面写、画、圈',
-      '也可以在下面打字，让 AI 把讲解写到这块板上',
-      '圈住它写的东西，点「👁 让 AI 看」—— 它就知道你哪里没懂',
+      '直接用笔或手指在这一页写、画、圈',
+      '点右下角「问 AI」，它会讲到这一页；一页满了就翻页',
+      '圈住它写的内容，点 👁 拍下这一页 —— 它就知道你哪里没懂',
     ]) {
       const li = document.createElement('li');
       li.textContent = line;

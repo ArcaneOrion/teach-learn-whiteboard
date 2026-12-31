@@ -6,13 +6,13 @@
  *   ① 版本号 +1（补丁位），刷到 build.gradle / main.ts / package.json
  *   ② 构建网页产物 → cap sync → gradle assembleDebug
  *   ③ 把 APK 复制到 `.artifacts/apk/`，文件名带版本号（所以永远不会重名）
- *   ④ **清掉旧版本的 APK**，那个目录里永远只有最新一个
+ *   ④ **保留历史版本**，文件名带版本号 —— 以后想回退到旧版随时拿得到
  *
- * ## 为什么要带版本号命名 + 清旧的
+ * ## 为什么要带版本号命名
  *
  * 覆盖安装时人要能一眼看出「手机里装的是哪一版、手上拿的是哪一版」。
- * 都叫 app-debug.apk 的话，传了三次到手机，自己都分不清哪个是新的 ——
- * 而这正是会出现「我明明装了新版怎么还是老样子」的原因。
+ * 都叫 app-debug.apk 的话，传了三次到手机，自己都分不清哪个是新的。
+ * 而且旧版本要留着 —— 新版本出问题时能回退到上一版装。
  *
  * ## 为什么每次都要 bump
  *
@@ -26,7 +26,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync, copyFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, copyFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -72,26 +72,18 @@ function run(cmd, args, opts = {}) {
   return execFileSync(cmd, args, { cwd: ROOT, stdio: 'inherit', ...opts });
 }
 
-function apkName(version) {
+export function apkName(version) {
   return `whiteboard-${version}-debug.apk`;
 }
 
 /**
- * 清理：`.artifacts/apk/` 里只留最新那一个。
+ * 计算要保留的 APK 列表（纯函数，方便测试）。
  *
- * 清理范围**严格限制在这个目录**，而且只删我们自己命名格式的文件 ——
- * 万一有人往里放了别的东西，不能顺手删掉。
+ * 历史版本都保留 —— 回退旧版时需要它们。只接受我们自己命名格式的文件，
+ * 别的文件不碰；返回 null 表示不需要删。
  */
-function cleanOld(current) {
-  if (!existsSync(HANDOFF)) return [];
-  const removed = [];
-  for (const name of readdirSync(HANDOFF)) {
-    if (!/^whiteboard-.*\.apk$/.test(name)) continue;
-    if (name === current) continue;
-    rmSync(join(HANDOFF, name));
-    removed.push(name);
-  }
-  return removed;
+export function keepHistorical(names) {
+  return names.filter((name) => /^whiteboard-.*\.apk$/.test(name));
 }
 
 function main() {
@@ -158,13 +150,18 @@ function main() {
   const target = join(HANDOFF, name);
   copyFileSync(APK_OUT, target);
 
-  // ── ④ 清旧的 ──
-  const removed = cleanOld(name);
+  // ── ④ 历史版本都留着（不再删旧的）──
 
   const mb = (statSync(target).size / 1024 / 1024).toFixed(1);
   console.log(`\n✅ ${join('.artifacts/apk', name)}  (${mb} MB)`);
-  for (const old of removed) console.log(`   🗑 清掉旧版本 ${old}`);
+  const historical = existsSync(HANDOFF) ? keepHistorical(readdirSync(HANDOFF)) : [name];
+  if (historical.length > 1) {
+    console.log(`   历史版本都留着：${historical.join('、')}`);
+  }
   console.log(`\n装到手机：\n  adb install -r ${join('.artifacts/apk', name)}\n`);
 }
 
-main();
+// 直接运行才执行；被测试 import 时只拿纯函数（否则一 import 就真的开始打 APK）
+if (process.argv[1] !== undefined && import.meta.url === `file://${process.argv[1]}`) {
+  main();
+}

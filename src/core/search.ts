@@ -22,6 +22,7 @@
  */
 
 import type { BoardEvent } from './types';
+import { DEFAULT_PAGE_ID } from './types';
 
 export type SearchDocKind = 'board' | 'ai.write' | 'user.say' | 'snapshot';
 
@@ -38,6 +39,8 @@ export interface SearchDoc {
    * 每一条来自哪块板 —— 否则一列结果全是"不知道在哪"。
    */
   boardTitle: string;
+  /** 这一条在板的哪一页上（点搜索结果时先翻到那一页） */
+  pageId: string;
   sessionId: string;
   /** 显示用的标题 */
   title: string;
@@ -71,6 +74,7 @@ export function buildIndex(input: BuildIndexInput): SearchDoc[] {
       boardId: event.boardId,
       boardTitle: input.boardTitle,
       sessionId: event.sessionId,
+      pageId: DEFAULT_PAGE_ID,
       createdAt: event.createdAt,
       region: null as string | null,
       attachmentId: null as string | null,
@@ -88,6 +92,7 @@ export function buildIndex(input: BuildIndexInput): SearchDoc[] {
         const region = 'region' in event.payload ? (event.payload.region ?? null) : null;
         docs.push({
           ...base,
+          pageId: event.payload.pageId ?? DEFAULT_PAGE_ID,
           kind: 'ai.write',
           title: region ?? '板面内容',
           body: input.toText(html),
@@ -103,6 +108,7 @@ export function buildIndex(input: BuildIndexInput): SearchDoc[] {
       case 'board.snapshot':
         docs.push({
           ...base,
+          pageId: event.payload.pageId ?? DEFAULT_PAGE_ID,
           kind: 'snapshot',
           title: '截图',
           // ★ 截图能被搜到，全靠这一行：图说（caption）+ 你当时打的那句话
@@ -193,13 +199,16 @@ export function dedupeByRegion(docs: readonly SearchDoc[]): SearchDoc[] {
       kept.push(doc);
       continue;
     }
-    const previous = latestByRegion.get(doc.region);
+    // 同一个区域名可以在不同页上出现 —— 去重必须带上页 id，
+    // 否则第 2 页的「例题」会把第 1 页的「例题」从搜索结果里挤掉。
+    const key = `${doc.pageId}\u0000${doc.region}`;
+    const previous = latestByRegion.get(key);
     if (previous !== undefined) {
       // 把之前那条同区域的旧版本挤掉
       const at = kept.indexOf(previous);
       if (at !== -1) kept.splice(at, 1);
     }
-    latestByRegion.set(doc.region, doc);
+    latestByRegion.set(key, doc);
     kept.push(doc);
   }
 

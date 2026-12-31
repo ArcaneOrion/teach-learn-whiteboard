@@ -17,35 +17,45 @@ import { Type, type Tool } from '@earendil-works/pi-ai';
 export const TOOL_BOARD_WRITE = 'board_write';
 export const TOOL_ASK_USER = 'ask_user';
 export const TOOL_SEARCH_MATERIALS = 'search_materials';
+export const TOOL_CAPTURE_PAGE = 'capture_page';
 
-export const WRITE_OPS = ['append', 'set', 'remove'] as const;
+export const WRITE_OPS = ['append', 'set', 'remove', 'new_page'] as const;
 
 export const boardTools: Tool[] = [
   {
     name: TOOL_BOARD_WRITE,
     description: [
-      '在白板上写入或修改内容。',
-      '默认用 append 追加到板尾；',
-      '要修改已经写过的某一段，用 set 并指定它的 region；',
-      '要删掉某一段，用 remove 并指定 region。',
+      '在**当前这一页**白板上写入、修改或翻页。',
+      '教学像老师转身黑板：每次只写一小块，写完停下让用户看。',
+      '默认用 append 在当前页末尾追加一小块；',
+      '要修改已经写过的某一块，用 set 并指定它的 region（只改这一块，别重写整页）；',
+      '要删掉某一块，用 remove 并指定 region；',
+      '内容写到这一页装不下、或者要讲下一段时，用 op:"new_page" 新开一页，再写进去。',
+      'op:"new_page" 只需要 op 字段，不用 html/region；它开完页会成为新的一页。',
+      '整页已经放不下时，不要硬塞，也不要一次重写整页。',
       'html 必须是自包含的 HTML 片段：公式用 MathML，图形用内联 SVG，',
       '样式只用内联 style 属性（<style> 标签会被安全过滤器删掉）。',
       '不要引用任何外部资源（外链图片、字体、脚本），它们会被安全过滤器删掉。',
     ].join(''),
     parameters: Type.Object({
       op: Type.Union(
-        [Type.Literal('append'), Type.Literal('set'), Type.Literal('remove')],
+        [
+          Type.Literal('append'),
+          Type.Literal('set'),
+          Type.Literal('remove'),
+          Type.Literal('new_page'),
+        ],
         { description: '要做的操作' },
       ),
       region: Type.Optional(
         Type.String({
           description:
-            '区域名。op=set / op=remove 时必填；op=append 时建议也给一个，' +
+            '区域名（只在本页内唯一即可）。op=set / op=remove 时必填；op=append 时建议也给一个，' +
             '这样以后要修改这一段就能用 set 精确替换它，而不用整块重写。',
         }),
       ),
       html: Type.Optional(
-        Type.String({ description: 'HTML 片段。op=remove 时省略。' }),
+        Type.String({ description: 'HTML 片段。op=remove / op=new_page 时省略。' }),
       ),
     }),
   },
@@ -79,5 +89,16 @@ export const boardTools: Tool[] = [
     parameters: Type.Object({
       query: Type.String({ description: '要查什么，用一句自然语言描述，例如「判别式怎么决定根的个数」' }),
     }),
+  },
+  {
+    name: TOOL_CAPTURE_PAGE,
+    description: [
+      '拍下**白板当前这一页**（AI 写的内容 + 用户的手写笔迹），把图片交给你看。',
+      '当需要看清用户圈了哪里、写了什么、画了什么图，或者要确认自己的板书在屏幕上的样子时，',
+      '调用它。返回的是一张图片（如果当前渠道的模型支持多模态图片输入）。',
+      '也可以不传参数；若用户一次给了很多笔迹导致看不够清楚，可先拍一次再决定要不要写讲解。',
+      '⚠️ 不要为了"看一眼"而反复拍同一页 —— 只在真的需要视觉信息时调用。',
+    ].join(''),
+    parameters: Type.Object({}),
   },
 ];

@@ -193,6 +193,31 @@ describe('runTurn —— 工具调用', () => {
     ).toBe(true);
   });
 
+  it('★ 工具返回的图片会作为 toolResult 的 image 块回给模型（模型自行截图）', async () => {
+    const h = makeHarness([
+      fauxAssistantMessage([fauxToolCall('capture_page', {})], { stopReason: 'toolUse' }),
+      fauxAssistantMessage([fauxText('看到了')]),
+    ]);
+
+    await runTurn({
+      models: h.models,
+      model: h.model,
+      context: h.context,
+      execute: () => ({
+        result: '已拍下当前这一页',
+        images: [{ data: 'AAAA', mimeType: 'image/png' }],
+      }),
+    });
+
+    const toolResult = h.context.messages.find((m) => m.role === 'toolResult');
+    expect(toolResult?.role === 'toolResult' && toolResult.content.some((b) => b.type === 'image')).toBe(true);
+    const image = toolResult?.role === 'toolResult'
+      ? toolResult.content.find((b) => b.type === 'image')
+      : undefined;
+    expect(image?.type === 'image' && image.mimeType).toBe('image/png');
+    expect(image?.type === 'image' && image.data).toBe('AAAA');
+  });
+
   it('★ 模型一直调工具时，会在 maxSteps 处停下（防死循环）', async () => {
     const looping = () =>
       fauxAssistantMessage([fauxToolCall(TOOL_BOARD_WRITE, { op: 'append', html: '<p>x</p>' })], {
@@ -234,6 +259,28 @@ describe('runTurn —— 工具调用', () => {
     });
 
     expect(log).toEqual([`call:${TOOL_BOARD_WRITE}`, `result:${TOOL_BOARD_WRITE}`]);
+  });
+
+  it('★ ask_user 之后这一轮主动停下 —— 不再继续转圈写板', async () => {
+    const h = makeHarness([
+      fauxAssistantMessage([fauxToolCall(TOOL_ASK_USER, { choices: [{ id: '1', label: '继续' }] })], {
+        stopReason: 'toolUse',
+      }),
+      // 如果没有停下，会把这一条也消费掉，steps 就会变成 2
+      fauxAssistantMessage([fauxToolCall(TOOL_BOARD_WRITE, { op: 'append', html: '<p>不该再写</p>' })], {
+        stopReason: 'toolUse',
+      }),
+    ]);
+
+    const execute = vi.fn(
+      (_name: string, _args: Record<string, unknown>): ToolOutcome => ({ result: '选项已显示', stopTurn: true }),
+    );
+    const result = await runTurn({ models: h.models, model: h.model, context: h.context, execute });
+
+    expect(result.awaitingUser).toBe(true);
+    expect(result.steps).toBe(1);
+    expect(result.stopReason).toBe('stop');
+    expect(execute).toHaveBeenCalledTimes(1);
   });
 });
 

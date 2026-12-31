@@ -125,6 +125,38 @@ describe('buildIndex', () => {
 });
 
 describe('dedupeByRegion', () => {
+  it('★ 不同页的同名区域各自保留 —— 第二页的「例题」不会挤掉第一页的', () => {
+    const events = [
+      ev({ kind: 'page.create', payload: {} }),
+    ];
+    const pageId = events[0]!.id;
+    const docs = dedupeByRegion(
+      indexOf([
+        ...events,
+        ev({ kind: 'ai.write', payload: { op: 'append', region: '例题', html: '<p>第一页的例题</p>' } }),
+        ev({
+          kind: 'ai.write',
+          payload: { op: 'append', region: '例题', html: '<p>第二页的例题</p>', pageId },
+        }),
+      ]),
+    );
+
+    const bodies = docs.filter((d) => d.kind === 'ai.write').map((d) => d.body);
+    expect(bodies).toContain('第一页的例题');
+    expect(bodies).toContain('第二页的例题');
+    expect(docs.some((d) => d.pageId === pageId)).toBe(true);
+  });
+
+  it('同一页同一区域的 set 仍然只留最后一版', () => {
+    const events = [
+      ev({ kind: 'ai.write', payload: { op: 'append', region: '例题', html: '<p>旧</p>' } }),
+      ev({ kind: 'ai.write', payload: { op: 'set', region: '例题', html: '<p>新</p>' } }),
+    ];
+    const docs = dedupeByRegion(indexOf(events));
+    expect(docs).toHaveLength(1);
+    expect(docs[0]?.body).toBe('新');
+  });
+
   it('★ set 替换之后，旧内容不再留在索引里', () => {
     const events = [
       ev({ kind: 'ai.write', payload: { op: 'append', region: '讲解', html: '<p>旧的写法</p>' } }),

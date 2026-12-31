@@ -11,25 +11,21 @@
     <title>共写白板</title>
   </head>
   <body>
-    <!--
-      状态条：一行，永远在。
-
-      左边 ⚙ 是**菜单**（渠道 / 记录 / 数据 / 资料 / 板 全收进去），
-      右边 💬 是**AI 对话**（模型说了什么、想了什么）。
-
-      为什么挪到这里：手机上工具栏原来挤了「渠道下拉 + 5 个按钮」，
-      占掉整整两行，板面被压得只剩一小块。那些都是「配置」，不是「动手写字时要用的」，
-      而状态条这一行本来就有、标题又是多余的（App 名字在桌面上就有）——
-      用它换掉两行工具栏，白赚。
-    -->
-    <header class="statusbar">
-      <button class="statusbar__btn" id="open-menu" type="button" aria-label="菜单：渠道、记录、数据、资料、板">⚙</button>
-      <span class="statusbar__meta" id="status">正在启动…</span>
-      <button class="statusbar__btn" id="open-transcript" type="button" aria-label="AI 的回答与思考">💬</button>
+    <!-- 顶栏压到最矮：菜单、翻页、对话。剩下的全部给板面。 -->
+    <header class="topbar">
+      <button class="topbar__btn" id="open-menu" type="button" aria-label="菜单：渠道、记录、数据、资料、板">☰</button>
+      <div class="pager" role="group" aria-label="白板翻页">
+        <button class="pager__btn" id="page-prev" type="button" aria-label="上一页">‹</button>
+        <span class="pager__count" id="page-indicator" aria-live="polite">1 / 1</span>
+        <button class="pager__btn" id="page-next" type="button" aria-label="下一页">›</button>
+        <button class="pager__btn pager__btn--new" id="page-new" type="button" aria-label="新开一页" title="新开一页">＋</button>
+      </div>
+      <span class="topbar__status" id="status" role="status" aria-live="polite">正在启动…</span>
+      <button class="topbar__btn" id="open-transcript" type="button" aria-label="AI 的回答与思考">💬</button>
     </header>
 
     <!--
-      板面分三层（技术文档 §5.1）：
+      当前这一页分三层（技术文档 §5.1）：
         ① 背景层  —— 板面底色
         ② 内容层  —— AI 写的 HTML（div#content）
         ③ 墨迹层  —— 用户的笔迹（canvas#ink，在最上面）
@@ -38,66 +34,79 @@
       而 AI 更新内容层时不会碰墨迹层，用户的笔迹不会消失。
     -->
     <main class="stage" id="stage">
+      <!-- 模型改了这一页时，在这里轻轻提示一下；不弹窗、不打断 -->
+      <div class="ai-notice" id="ai-notice" role="status" aria-live="polite" hidden></div>
       <div class="scroller" id="scroller">
         <div class="board" id="board">
           <div class="layer layer--content" id="content"></div>
           <canvas id="ink"></canvas>
         </div>
       </div>
+
+      <!--
+        右侧竖条：只用一支笔（或手指）点按就能完成全部高频操作。
+        它浮在板面最右边，不占布局高度；颜色/粗细/清空和输入区在抽屉里。
+      -->
+      <aside class="side-rail" id="side-rail" aria-label="常用操作">
+        <button class="rail__btn is-active" data-tool="pen" type="button" aria-label="笔" title="笔">✏️</button>
+        <button class="rail__btn" data-tool="eraser" type="button" aria-label="橡皮" title="橡皮">🧽</button>
+        <button class="rail__btn" id="undo" type="button" aria-label="撤销上一笔" title="撤销">↩</button>
+        <button class="rail__btn" id="capture-now" type="button" aria-label="拍下当前页" title="拍下当前页（可发给 AI）">📷</button>
+        <button class="rail__btn rail__btn--ask" id="compose-toggle" type="button" aria-label="打开工具与 AI 对话抽屉" aria-expanded="false" title="工具与 AI">AI</button>
+      </aside>
+
+      <!--
+        右侧抽屉：浮在板面之上，不挤压板面。
+        装颜色/粗细/清空、输入框、待发送的截图。
+      -->
+      <section class="drawer" id="drawer" hidden aria-label="工具与 AI 对话">
+        <div class="drawer__head">
+          <strong>工具与 AI</strong>
+          <button class="drawer__close" id="drawer-close" type="button" aria-label="收起抽屉">×</button>
+        </div>
+
+        <section class="palette" id="palette" aria-label="笔的选项">
+          <div class="palette__row" role="group" aria-label="颜色">
+            <button class="swatch is-active" data-color="#1f2328" style="--c: #1f2328" type="button" aria-label="黑色"></button>
+            <button class="swatch" data-color="#e5484d" style="--c: #e5484d" type="button" aria-label="红色"></button>
+            <button class="swatch" data-color="#2563eb" style="--c: #2563eb" type="button" aria-label="蓝色"></button>
+            <button class="swatch" data-color="#047857" style="--c: #047857" type="button" aria-label="绿色"></button>
+          </div>
+          <div class="palette__row" role="group" aria-label="粗细">
+            <button class="btn" data-size="2" type="button">细</button>
+            <button class="btn is-active" data-size="4" type="button">中</button>
+            <button class="btn" data-size="8" type="button">粗</button>
+          </div>
+          <button class="btn btn--danger" id="clear" type="button">清空本页</button>
+        </section>
+
+        <div class="composer" id="composer">
+          <!-- 待发送的截图。点「让 AI 看」→ 截图 → 写上你想说的 → 发送 -->
+          <div class="pending" id="pending" hidden>
+            <img class="pending__thumb" id="pending-thumb" alt="待发送的截图" />
+            <span class="pending__hint">已拍下这一页 · 写一句再发，也可以直接发</span>
+            <button class="btn" id="pending-clear" type="button">取消</button>
+          </div>
+
+          <div class="inputbar">
+            <textarea
+              id="say"
+              class="inputbar__text"
+              rows="2"
+              placeholder="问 AI，或者让它讲到这一页…"
+            ></textarea>
+            <button class="btn" id="look" type="button" title="把当前这一页（含你的笔迹）拍下来发给 AI" aria-label="拍下当前页">📷</button>
+            <button class="btn btn--primary" id="send" type="button">发送</button>
+          </div>
+        </div>
+      </section>
+
+      <!--
+        选项条：AI 出了选项才出现。它浮在板面底部，**不藏在抽屉里**，
+        否则模型用 ask_user 问用户时用户看不到选项。
+      -->
+      <div class="choicebar" id="choicebar" hidden></div>
     </main>
-
-    <!-- 选项条：AI 出了选项才出现。点选会作为一条真实的用户消息回到对话里 -->
-    <div class="choicebar" id="choicebar" hidden></div>
-
-    <!--
-      待发送的截图。按产品文档的设计：点「让 AI 看」→ 截图 → 写上你想说的 → 发送，
-      截图和文字**一起**作为一条用户消息发出去。
-    -->
-    <div class="pending" id="pending" hidden>
-      <img class="pending__thumb" id="pending-thumb" alt="待发送的截图" />
-      <span class="pending__hint">截图已就绪 —— 写上你想说的，然后发送（也可以直接发）</span>
-      <button class="btn" id="pending-clear" type="button">取消</button>
-    </div>
-
-    <!-- 输入条：手写适合短标注，长段落还是打字快（产品文档 §4 主张一） -->
-    <div class="inputbar">
-      <textarea
-        id="say"
-        class="inputbar__text"
-        rows="1"
-        placeholder="让 AI 写到板上…"
-      ></textarea>
-      <button class="btn" id="look" type="button" title="把板面（含你的笔迹）拍下来发给 AI">👁 让 AI 看</button>
-      <button class="btn btn--primary" id="send" type="button">发送</button>
-    </div>
-
-    <!-- 工具栏 -->
-    <footer class="toolbar">
-      <div class="toolbar__group" role="group" aria-label="工具">
-        <button class="btn is-active" data-tool="pen" type="button">✏️ 笔</button>
-        <button class="btn" data-tool="eraser" type="button">🧽 橡皮</button>
-        <!-- 拖动模式：让指针事件穿透到下面的滚动容器，就能用一根手指滚板面 -->
-        <button class="btn" data-tool="pan" type="button" title="也可以直接在板上用两指滑动">✋ 拖动</button>
-      </div>
-
-      <div class="toolbar__group" role="group" aria-label="颜色">
-        <button class="swatch is-active" data-color="#1f2328" style="--c: #1f2328" type="button" aria-label="黑色"></button>
-        <button class="swatch" data-color="#e5484d" style="--c: #e5484d" type="button" aria-label="红色"></button>
-        <button class="swatch" data-color="#2563eb" style="--c: #2563eb" type="button" aria-label="蓝色"></button>
-        <button class="swatch" data-color="#047857" style="--c: #047857" type="button" aria-label="绿色"></button>
-      </div>
-
-      <div class="toolbar__group" role="group" aria-label="粗细">
-        <button class="btn" data-size="2" type="button">细</button>
-        <button class="btn is-active" data-size="4" type="button">中</button>
-        <button class="btn" data-size="8" type="button">粗</button>
-      </div>
-
-      <div class="toolbar__group" role="group" aria-label="操作">
-        <button class="btn" id="undo" type="button">↩️ 撤销</button>
-        <button class="btn" id="clear" type="button">🗑 清空</button>
-      </div>
-    </footer>
 
     <!-- 调试读数：验证输入质量与事件日志。M4 之后会去掉 -->
     <div class="hud" id="hud" aria-live="off"></div>
@@ -185,7 +194,7 @@
 
       <div class="settings__list" id="channel-list"></div>
 
-      <h3 class="settings__sub">添加一个渠道</h3>
+      <h3 class="settings__sub" id="f-form-title">添加一个渠道</h3>
       <div class="settings__form">
         <label class="field">
           <span class="field__label">名称</span>
@@ -203,7 +212,12 @@
           <span class="field__label">模型 ID</span>
           <input class="field__input" id="f-models" type="text" placeholder="用逗号分隔，例如：deepseek-chat, deepseek-reasoner" autocomplete="off" />
         </label>
+        <label class="check">
+          <input type="checkbox" id="f-vision" checked />
+          <span>模型能看图片（多模态）—— 关掉后「截图给 AI 看」不会发图</span>
+        </label>
         <button class="btn btn--primary" id="f-add" type="button">保存这个渠道</button>
+        <button class="btn" id="f-cancel" type="button" hidden>取消编辑</button>
       </div>
 
       <p class="settings__foot" id="f-error"></p>

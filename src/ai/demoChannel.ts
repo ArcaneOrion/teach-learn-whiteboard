@@ -38,6 +38,8 @@ export interface DemoChannel {
 }
 
 let demoSeq = 0;
+/** 上一次演示写到哪个 region（「改一下」时用 set 原地改它） */
+let lastRegion: string | null = null;
 
 export function createDemoChannel(): DemoChannel {
   /**
@@ -59,6 +61,9 @@ export function createDemoChannel(): DemoChannel {
       const region = `讲解 ${String(demoSeq)}`;
       const safe = escapeHtml(userText.slice(0, 80));
       const cleaned = userText.replace(/\s+/g, '').slice(0, 30);
+      const isRewrite = userText.includes('改一下') && lastRegion !== null;
+      const isNextPage = userText.includes('翻页');
+      const previous = lastRegion;
 
       faux.setResponses([
         // 第一圈：先去查用户上传的资料（M7 的检索工具）。
@@ -68,13 +73,27 @@ export function createDemoChannel(): DemoChannel {
           { stopReason: 'toolUse' },
         ),
         // 第二圈：把讲解写到板上
+        ...(isNextPage
+          ? [
+              fauxAssistantMessage(
+                [fauxToolCall(TOOL_BOARD_WRITE, { op: 'new_page' })],
+                { stopReason: 'toolUse' },
+              ),
+            ]
+          : []),
         fauxAssistantMessage(
           [
             fauxText('好，我写到板上。'),
-            fauxToolCall(TOOL_BOARD_WRITE, {
-              op: 'append',
-              region,
-              html: [
+            fauxToolCall(TOOL_BOARD_WRITE, isRewrite
+              ? {
+                  op: 'set',
+                  region: previous ?? region,
+                  html: `<h3>关于「${safe}」· 改写</h3><p>这一块是模型原地 set 改写的 —— 没有另开一页。</p>`,
+                }
+              : {
+                  op: 'append',
+                  region,
+                  html: [
                 `<h3>关于「${safe}」</h3>`,
                 '<p>这一块是<b>模型通过工具调用</b>写到板上的，走的是和真模型完全相同的路径。</p>',
                 '<math display="block">',
@@ -88,13 +107,14 @@ export function createDemoChannel(): DemoChannel {
                 '</math>',
                 '<p>试试用笔在这条公式上<b>画个圈</b> —— 你的笔迹会盖在它上面，而且不会被下一次更新冲掉。</p>',
               ].join(''),
-            }),
+                }),
           ],
           { stopReason: 'toolUse' },
         ),
         // 第三圈：收尾
         fauxAssistantMessage([fauxText('写好了，你可以在上面圈画。')]),
       ]);
+      if (!isRewrite) lastRegion = region;
     },
   };
 }

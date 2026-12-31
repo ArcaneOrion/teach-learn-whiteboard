@@ -37,6 +37,15 @@ export interface ChannelConfig {
   kind: ChannelKind;
   /** 内置免费渠道恒为 true —— 界面要如实标注，不承诺可用性 */
   unstable: boolean;
+  /**
+   * 这个渠道的模型能不能看图片。
+   *
+   * 不填 = true：用户自己配的 OpenAI 兼容端点，默认按「多模态」处理 ——
+   * 因为「让 AI 看笔迹」是本产品的核心功能，默认关掉的话，
+   * 模型会回复"我只看到文字看不到图"，用户完全不知道该去哪打开。
+   * 如果端点的模型确实只吃文字，把它设为 false 即可。
+   */
+  supportsVision?: boolean;
 }
 
 /** 内置渠道。填的时候必须是**公开可用**的地址。 */
@@ -95,7 +104,9 @@ export function makeModel(params: {
     provider: params.channelId,
     baseUrl: params.baseUrl,
     reasoning: false,
-    input: params.supportsVision === true ? ['text', 'image'] : ['text'],
+    // 默认开启图片：见 ChannelConfig.supportsVision 的说明。
+    // 显式传 false 才关掉（纯文本模型 / 端点会因 image_url 报错时）。
+    input: params.supportsVision === false ? ['text'] : ['text', 'image'],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: DEFAULT_CONTEXT_WINDOW,
     maxTokens: DEFAULT_MAX_TOKENS,
@@ -143,7 +154,12 @@ export function buildRegistry(
           },
         },
         models: channel.modelIds.map((modelId) =>
-          makeModel({ modelId, channelId: channel.id, baseUrl: channel.baseUrl }),
+          makeModel({
+            modelId,
+            channelId: channel.id,
+            baseUrl: channel.baseUrl,
+            supportsVision: channel.supportsVision,
+          }),
         ),
         api: openAICompletionsApi(),
       }),

@@ -13,6 +13,8 @@ import type { ChannelConfig } from '../ai/channels';
 export interface SettingsPanelCallbacks {
   /** 用户新增了一个渠道 */
   onAdd: (channel: ChannelConfig) => Promise<void>;
+  /** 用户改了一个已有渠道（id 不变） */
+  onUpdate: (channel: ChannelConfig) => Promise<void>;
   /** 用户删掉了一个渠道 */
   onRemove: (channelId: string) => Promise<void>;
   /** 面板打开时，需要重新读一遍渠道列表 */
@@ -36,6 +38,15 @@ export class SettingsPanel {
   private readonly urlInput: HTMLInputElement;
   private readonly keyInput: HTMLInputElement;
   private readonly modelsInput: HTMLInputElement;
+  private readonly visionInput: HTMLInputElement;
+  /** 表单标题（编辑时变成「编辑渠道」） */
+  private readonly formTitle: HTMLElement;
+  /** 表单提交按钮（编辑时文案变成「保存修改」） */
+  private readonly submitBtn: HTMLButtonElement;
+  /** 取消编辑按钮（只在编辑时显示） */
+  private readonly cancelEditBtn: HTMLButtonElement;
+  /** 正在编辑哪个渠道；null = 新增 */
+  private editing: ChannelConfig | null = null;
 
   constructor(
     private readonly callbacks: SettingsPanelCallbacks,
@@ -48,12 +59,20 @@ export class SettingsPanel {
     this.urlInput = el<HTMLInputElement>(this.dialog, '#f-url');
     this.keyInput = el<HTMLInputElement>(this.dialog, '#f-key');
     this.modelsInput = el<HTMLInputElement>(this.dialog, '#f-models');
+    this.visionInput = el<HTMLInputElement>(this.dialog, '#f-vision');
+    this.formTitle = el<HTMLElement>(this.dialog, '#f-form-title');
+    this.submitBtn = el<HTMLButtonElement>(this.dialog, '#f-add');
+    this.cancelEditBtn = el<HTMLButtonElement>(this.dialog, '#f-cancel');
 
     el<HTMLButtonElement>(this.dialog, '#close-settings').addEventListener('click', () => {
       this.dialog.close();
     });
-    el<HTMLButtonElement>(this.dialog, '#f-add').addEventListener('click', () => {
+    this.submitBtn.addEventListener('click', () => {
       void this.addFromForm();
+    });
+    this.cancelEditBtn.addEventListener('click', () => {
+      this.stopEditing();
+      this.resetForm();
     });
   }
 
@@ -66,6 +85,41 @@ export class SettingsPanel {
   async refresh(): Promise<void> {
     const channels = await this.callbacks.onOpen();
     this.render(channels);
+  }
+
+  /** 把某个已有渠道回填进表单，进入编辑模式 */
+  private startEditing(channel: ChannelConfig): void {
+    this.editing = channel;
+    this.nameInput.value = channel.name;
+    this.urlInput.value = channel.baseUrl;
+    this.modelsInput.value = channel.modelIds.join(', ');
+    this.visionInput.checked = channel.supportsVision !== false;
+    // Key 不回显（密码框），留空表示不改
+    this.keyInput.value = '';
+    this.keyInput.placeholder = '留空 = 不改原来的 Key';
+    this.formTitle.textContent = '编辑渠道';
+    this.submitBtn.textContent = '保存修改';
+    this.cancelEditBtn.hidden = false;
+    this.setError('');
+    this.nameInput.focus();
+  }
+
+  /** 退出编辑模式（不触碰表单内容） */
+  private stopEditing(): void {
+    this.editing = null;
+    this.keyInput.placeholder = 'sk-…';
+    this.formTitle.textContent = '添加一个渠道';
+    this.submitBtn.textContent = '保存这个渠道';
+    this.cancelEditBtn.hidden = true;
+  }
+
+  /** 清空新增/编辑表单 */
+  private resetForm(): void {
+    this.nameInput.value = '';
+    this.urlInput.value = '';
+    this.keyInput.value = '';
+    this.modelsInput.value = '';
+    this.visionInput.checked = true;
   }
 
   private render(channels: readonly ChannelConfig[]): void {
@@ -108,6 +162,18 @@ export class SettingsPanel {
       row.append(main);
 
       if (channel.kind === 'user') {
+        const actions = document.createElement('div');
+        actions.className = 'channel-row__actions';
+
+        const edit = document.createElement('button');
+        edit.className = 'btn';
+        edit.type = 'button';
+        edit.textContent = '编辑';
+        edit.addEventListener('click', () => {
+          this.startEditing(channel);
+        });
+        actions.append(edit);
+
         const remove = document.createElement('button');
         remove.className = 'btn btn--danger';
         remove.type = 'button';
@@ -115,7 +181,8 @@ export class SettingsPanel {
         remove.addEventListener('click', () => {
           void this.callbacks.onRemove(channel.id).then(() => this.refresh());
         });
-        row.append(remove);
+        actions.append(remove);
+        row.append(actions);
       }
 
       this.list.append(row);
@@ -150,23 +217,34 @@ export class SettingsPanel {
     }
     this.setError('');
 
-    const channel: ChannelConfig = {
-      id: this.callbacks.newId(),
-      name,
-      baseUrl,
-      modelIds,
-      kind: 'user',
-      unstable: false,
-    };
+    const vision = this.visionInput.checked;
+    const editing = this.editing;
+    const channel: ChannelConfig = editing === null
+      ? {
+          id: this.callbacks.newId(),
+          name,
+          baseUrl,
+          modelIds,
+          kind: 'user',
+          unstable: false,
+          supportsVision: vision,
+        }
+      : {
+          ...editing,
+          name,
+          baseUrl,
+          modelIds,
+          supportsVision: vision,
+        };
 
-    await this.callbacks.onAdd(channel);
+    if (editing === null) await this.callbacks.onAdd(channel);
+    else await this.callbacks.onUpdate(channel);
+    // 编辑时留空 Key = 不改；新增时留空 = 不设 Key（端点本就不需要 Key）
     if (key !== '') await this.setKey(channel.id, key);
 
-    // 清空表单，但**不关面板** —— 用户可能还要再加一个
-    this.nameInput.value = '';
-    this.urlInput.value = '';
-    this.keyInput.value = '';
-    this.modelsInput.value = '';
+    // 清空表单，但**不关面板** —— 用户可能还要再加一个或继续改
+    this.stopEditing();
+    this.resetForm();
 
     await this.refresh();
   }

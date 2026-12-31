@@ -19,6 +19,8 @@ export type EventKind =
   // 板的生命周期
   | 'board.create'
   | 'board.rename'
+  // 显式翻页：模型或用户开一新页
+  | 'page.create'
   // AI 写板面
   | 'ai.write'
   | 'ai.ask'
@@ -70,15 +72,28 @@ export interface Choice {
 }
 
 /**
+ * 一页的默认 id。
+ *
+ * 旧版本的事件里没有 pg，它们都算在「第一页」上 —— 这样升级之后
+ * 以前写的内容不会凭空消失，也不会被当成一块新板。
+ */
+export const DEFAULT_PAGE_ID = 'p:default';
+
+/**
  * AI 允许对板面做的操作（技术文档 §4）。
  *
  * 注意这里**没有**「重发整块 HTML」这个选项 —— 那是刻意的：
  * 整块重发会冲掉用户笔迹、把滚动顶回顶部、还白烧 token。
+ *
+ * 从分页版开始，每个操作都可以带 `pageId`：
+ *   · 不填 = 第一页（旧事件全都按这个语义折叠）
+ *   · 填 = 模型或用户明确指定了页
+ * 页是**显式的事件**（page.create），不是按高度自动切的。
  */
 export type BoardOp =
-  | { op: 'append'; html: string; region?: string }
-  | { op: 'set'; region: string; html: string }
-  | { op: 'remove'; region: string };
+  | { op: 'append'; html: string; region?: string; pageId?: string }
+  | { op: 'set'; region: string; html: string; pageId?: string }
+  | { op: 'remove'; region: string; pageId?: string };
 
 /**
  * 事件 = 信封 + 类型 + 载荷。
@@ -96,13 +111,20 @@ export type BoardEvent = EventEnvelope &
      * **事件序列的纯函数**，否则回放日志、同步到别的设备之后名字就对不上了。
      */
     | { kind: 'board.rename'; payload: { title: string } }
+    /**
+     * 开一页新的。
+     *
+     * 页 id 就用这条事件的 id —— 事件 id 本来就是全局唯一的，
+     * 这样同步到别的设备时不需要再单独生成一份 id。
+     */
+    | { kind: 'page.create'; payload: { title?: string } }
     | { kind: 'ai.write'; payload: BoardOp }
     | { kind: 'ai.ask'; payload: { choices: Choice[] } }
     | { kind: 'user.answer'; payload: { choiceId: string } }
     | { kind: 'user.say'; payload: { text: string } }
-    | { kind: 'ink.stroke'; payload: { stroke: Stroke } }
-    | { kind: 'ink.undo'; payload: { strokeId: string } }
-    | { kind: 'ink.clear'; payload: null }
+    | { kind: 'ink.stroke'; payload: { stroke: Stroke; pageId?: string } }
+    | { kind: 'ink.undo'; payload: { strokeId: string; pageId?: string } }
+    | { kind: 'ink.clear'; payload: { pageId?: string } | null }
     /**
      * 把板面拍成图发给模型（视觉回流）。
      *
@@ -120,6 +142,8 @@ export type BoardEvent = EventEnvelope &
           text: string | null;
           /** AI 给这张图写的一句话描述，M4 才填 */
           caption: string | null;
+          /** 这张图拍的是哪一页；旧事件没有这个字段，按第一页处理 */
+          pageId?: string;
         };
       }
     /**

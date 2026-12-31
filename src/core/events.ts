@@ -136,6 +136,18 @@ export class EventLog {
     return this.append('user', 'board.rename', { title });
   }
 
+  /**
+   * 开一页新的。页 id 就是这条事件的 id。
+   * @param actor 模型自己决定翻页是 'ai'；用户点「+」是 'user'
+   */
+  newPage(actor: Actor = 'ai', title?: string): EventOf<'page.create'> {
+    return this.append(
+      actor,
+      'page.create',
+      title === undefined || title.trim() === '' ? {} : { title: title.trim().slice(0, 24) },
+    );
+  }
+
   // ── AI 写板面 ──────────────────────────────────────────────
 
   aiWrite(op: BoardOp): EventOf<'ai.write'> {
@@ -158,8 +170,8 @@ export class EventLog {
 
   // ── 笔迹 ────────────────────────────────────────────────────
 
-  writeStroke(stroke: Stroke): EventOf<'ink.stroke'> {
-    return this.append('user', 'ink.stroke', { stroke });
+  writeStroke(stroke: Stroke, pageId?: string): EventOf<'ink.stroke'> {
+    return this.append('user', 'ink.stroke', pageId === undefined ? { stroke } : { stroke, pageId });
   }
 
   /**
@@ -169,12 +181,12 @@ export class EventLog {
    * 这样日志仍然是只追加的，同步和回放都不会错乱。
    * （「把数组里的元素删掉」那种做法在单机时看着更简单，一加同步就会出事。）
    */
-  undoStroke(strokeId: string): EventOf<'ink.undo'> {
-    return this.append('user', 'ink.undo', { strokeId });
+  undoStroke(strokeId: string, pageId?: string): EventOf<'ink.undo'> {
+    return this.append('user', 'ink.undo', pageId === undefined ? { strokeId } : { strokeId, pageId });
   }
 
-  clearInk(): EventOf<'ink.clear'> {
-    return this.append('user', 'ink.clear', null);
+  clearInk(pageId?: string): EventOf<'ink.clear'> {
+    return this.append('user', 'ink.clear', pageId === undefined ? null : { pageId });
   }
 
   // ── 视觉回流 ────────────────────────────────────────────────
@@ -188,11 +200,15 @@ export class EventLog {
     attachmentId: string;
     text: string | null;
     caption?: string | null;
+    pageId?: string;
+    /** 谁拍的：用户点「让 AI 看」是 user；模型自己调用工具拍是 ai */
+    actor?: Actor;
   }): EventOf<'board.snapshot'> {
-    return this.append('user', 'board.snapshot', {
+    return this.append(params.actor ?? 'user', 'board.snapshot', {
       attachmentId: params.attachmentId,
       text: params.text,
       caption: params.caption ?? null,
+      ...(params.pageId === undefined ? {} : { pageId: params.pageId }),
     });
   }
 

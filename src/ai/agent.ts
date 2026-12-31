@@ -23,6 +23,15 @@ export interface ToolOutcome {
   /** 回给模型的文本（模型靠它判断下一步） */
   result: string;
   isError?: boolean;
+  /**
+   * 这一轮到此为止，等用户动作。
+   *
+   * 目前只有 ask_user 会设它：选项已经交给用户了，模型必须停下来等，
+   * 不能继续转圈写板 —— 不然一轮会把步数用满、状态还显示"可能陷入循环"。
+   */
+  stopTurn?: boolean;
+  /** 工具返回的图片（例如模型自己截图）—— 会作为 toolResult 的 image 块回给模型 */
+  images?: { data: string; mimeType: string }[];
 }
 
 export type ToolExecutor = (
@@ -63,6 +72,8 @@ export interface TurnResult {
   stopReason: 'stop' | 'toolUse';
   /** 实际转了几圈 */
   steps: number;
+  /** 是否因为等用户作答（ask_user）而主动停下 */
+  awaitingUser?: boolean;
 }
 
 const DEFAULT_MAX_STEPS = 6;
@@ -110,6 +121,7 @@ export async function runTurn(opts: RunTurnOptions): Promise<TurnResult> {
   let toolCalls = 0;
   let steps = 0;
   let stopReason: TurnResult['stopReason'] = 'stop';
+  let awaitingUser = false;
 
   for (let step = 0; step < maxSteps; step += 1) {
     steps = step + 1;
@@ -178,14 +190,30 @@ export async function runTurn(opts: RunTurnOptions): Promise<TurnResult> {
         role: 'toolResult',
         toolCallId: call.id,
         toolName: call.name,
-        content: [{ type: 'text', text: outcome.result }],
+        content: [
+          { type: 'text', text: outcome.result },
+          ...(outcome.images ?? []).map((img) => ({
+            type: 'image' as const,
+            data: img.data,
+            mimeType: img.mimeType,
+          })),
+        ],
         isError: outcome.isError ?? false,
         timestamp: Date.now(),
       });
+
+      if (outcome.stopTurn === true) {
+        // 把同一轮里剩下的工具调用也执行完再停，避免半截收尾
+        awaitingUser = true;
+      }
     }
 
     stopReason = 'toolUse';
+    if (awaitingUser) {
+      stopReason = 'stop';
+      break;
+    }
   }
 
-  return { text, toolCalls, stopReason, steps };
+  return { text, toolCalls, stopReason, steps, awaitingUser };
 }

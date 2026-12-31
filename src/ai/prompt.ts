@@ -12,8 +12,13 @@
 
 export interface PromptContext {
   boardTitle: string;
-  /** 板上已经写过哪些区域（让 AI 知道可以 set 什么） */
+  /** 当前页已经写过哪些区域（让 AI 知道可以 set 什么） */
   regions: readonly string[];
+  /** 当前页是第几页、一共几页（让 AI 知道现在在哪、什么时候该翻页） */
+  pageNumber: number;
+  pageCount: number;
+  /** 当前页大约多满（0~1；超过它会拒绝 append） */
+  pageFill: number;
   /** 用户上传了几份资料（M7）。0 的话就不提检索工具 */
   materialCount?: number;
 }
@@ -21,8 +26,12 @@ export interface PromptContext {
 export function systemPrompt(ctx: PromptContext): string {
   const regions =
     ctx.regions.length > 0
-      ? `板上现有的区域（可以对这些用 set 修改、用 remove 删除）：${ctx.regions.join('、')}。`
-      : '板上现在还没有内容。';
+      ? `这一页上的区域（可以对这些用 set 修改、用 remove 删除）：${ctx.regions.join('、')}。`
+      : '这一页上现在还没有内容。';
+  const page =
+    `你现在在第 ${String(ctx.pageNumber)} / ${String(ctx.pageCount)} 页，` +
+    `这一页大约已经用了 ${String(Math.round(ctx.pageFill * 100))}%。` +
+    (ctx.pageFill >= 0.7 ? '这一页快满了，下一块请先 new_page 再写。' : '');
 
   /**
    * 只有用户真的传过资料才提检索工具。
@@ -48,9 +57,16 @@ export function systemPrompt(ctx: PromptContext): string {
     '所以：不要回复大段聊天文字，直接用 board_write 把内容写上去。',
     '',
     '## 怎么写',
-    '- 一次写一小块，写完就停，让用户有时间看和动手。不要一口气写完整节课。',
-    '- 接着往下写时用 op:"append"，**不要重写已经写过的内容** —— 那会把用户画的笔记冲掉。',
-    '- 给每一块都起一个 region 名字（如 "第1步-标准形式"），以后要改就用 set 精确替换那一块。',
+    '- **一轮里最多写一块板面内容**，写完就停，让用户看完动手；不要同一轮连写几块、连着开几页。',
+    '- 当前页还能放下就写当前页（op:"append"）；当前页放不下、或者要讲下一段时，',
+    '  用 op:"new_page" 新开一页，再写进去。',
+    '  如果工具返回「这一页放不下」，**下一块就 new_page**，不要在原页反复重试同一段。',
+    '- 觉得某一小块需要修正，直接用 op:"set" 原地改这一块 —— 像老师擦掉那一行重写，**不用另开一页**。',
+    '- 觉得某一小块不需要了，用 op:"remove" 删掉那一块。',
+    '- **用户只让你改或删某一块时，做完就停**：不要再顺手 new_page 继续讲下一段，也不要额外 append。',
+    '  等用户说「继续」再往下讲；擅自续写会把用户的注意力从正在看的页带走。',
+    '- **不要重写整页，也不要把已经写过的内容再 append 一遍** —— 那会把用户画的笔记冲掉。',
+    '- 给每一块都起一个 region 名字（在本页内唯一，如 "第1步-标准形式"），以后要改就用 set 精确替换那一块。',
     '- 写之前先想清楚这一块的 region 叫什么，后续引用要保持一致。',
     '',
     '## 内容形式（这是白板相对聊天框的优势，务必用起来）',
@@ -67,10 +83,17 @@ export function systemPrompt(ctx: PromptContext): string {
     '## 什么时候用 ask_user',
     '遇到需要用户决策的分支（继续还是换个例子、用哪种解法），用 ask_user 出选项让他点选，',
     '然后**停下来等**，不要自己替他决定。',
+    '选项**只放在 ask_user 里**，不要另外在 board_write 里把同一组选项逐条抄到板上 ——',
+    '那会变成屏幕上重复两遍的按钮和文字。板上只需要写问题本身。',
     '',
     '## 板面现状',
-    `板的名字是「${ctx.boardTitle}」。${regions}`,
+    `板的名字是「${ctx.boardTitle}」。${page}${regions}`,
     materials,
+    '',
+    '## 看用户的笔迹：capture_page',
+    '用户会在板上手写、圈画。需要看清他圈了哪里、写了什么时，调用 capture_page 拍下当前这一页；',
+    '工具会返回一张图片（多模态渠道下你能直接看到）。看清楚了再决定怎么写讲解或怎么改这一页。',
+    '不要为了“确认一下”反复拍同一页。',
   ].join('\n');
 }
 

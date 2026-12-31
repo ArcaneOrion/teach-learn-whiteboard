@@ -86,6 +86,8 @@ export function attachInkInput(
    * 不该被"笔刚用过"挡掉。否则写完字想两指滚一下，永远是滚不动。
    */
   const pointers = new Map<number, PointerEvent['pointerType']>();
+  /** 最近一次收到两指手势的时间；笔抬起后会短暂忽略单指触摸 */
+  let lastTwoFingerAt = Number.NEGATIVE_INFINITY;
 
   /** 正在两指拖动 */
   let panning = false;
@@ -130,6 +132,7 @@ export function attachInkInput(
     pointers.set(e.pointerId, e.pointerType);
 
     if (source === 'pen') lastPenAt = e.timeStamp;
+    if (touchCount() >= 2) lastTwoFingerAt = e.timeStamp;
 
     // ① 两根手指同时按着 = 拖动板面。
     //    注意这条要**排在掌托抑制前面** —— 见 pointers 那段的说明
@@ -145,8 +148,16 @@ export function attachInkInput(
       return;
     }
 
-    // ② 掌托：笔刚用过，忽略**单指**触摸
-    if (source === 'touch' && e.timeStamp - lastPenAt < PALM_GRACE_MS) return;
+    // ② 掌托：笔刚用过、或两指拖动刚收尾时，忽略**单指**触摸
+    //    后者比前者更常见：停笔后立刻翻页，手掌往往还贴着屏幕，
+    //    两指刚离开就会误落单指。
+    if (
+      source === 'touch' &&
+      (e.timeStamp - lastPenAt < PALM_GRACE_MS ||
+        e.timeStamp - lastTwoFingerAt < PALM_GRACE_MS)
+    ) {
+      return;
+    }
 
     // ③ 手掌先落下、笔后落下 → 把已经开始的触摸笔画丢掉，改由笔来画
     if (source === 'pen' && active !== null && active.source === 'touch') {

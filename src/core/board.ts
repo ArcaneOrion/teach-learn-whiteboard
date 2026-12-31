@@ -9,6 +9,7 @@
  */
 
 import type { BoardEvent, BoardOp, Choice, EventPayload, FeedbackRating } from './types';
+import { DEFAULT_PAGE_ID } from './types';
 import type { Stroke } from '../ink/strokes';
 
 /** AI 写在板面上的一块内容 */
@@ -26,16 +27,24 @@ export interface BoardBlock {
    * 位置会随改写变化，事件 id 不会。
    */
   sourceEventId: string;
+  /** 这一块属于哪一页。旧数据没有，按第一页处理；新折叠结果总是带着它 */
+  pageId?: string;
 }
 
-/** 折叠出来的板面状态 */
+/** 一页白板：一屏教学、一小撮可修改的内容、一组笔迹 */
+export interface BoardPage {
+  id: string;
+  title: string | null;
+  blocks: BoardBlock[];
+  strokes: Stroke[];
+}
+
+/** 折叠出来的板面状态（多页，但一次只看一页） */
 export interface BoardState {
   boardId: string;
   title: string;
-  /** AI 写的板面内容，按写入顺序 */
-  blocks: BoardBlock[];
-  /** 用户的笔迹 */
-  strokes: Stroke[];
+  /** 至少有一页（默认第一页）；按开页顺序排列 */
+  pages: BoardPage[];
   /** AI 出的选项；用户答完就清空 */
   choices: Choice[] | null;
   /** 拍过的截图（只有引用，图片本体在附件表里） */
@@ -68,8 +77,7 @@ export function composeBoard(boardId: string, events: readonly BoardEvent[]): Bo
   const state: BoardState = {
     boardId,
     title: '',
-    blocks: [],
-    strokes: [],
+    pages: [{ id: DEFAULT_PAGE_ID, title: null, blocks: [], strokes: [] }],
     choices: null,
     snapshots: [],
     feedback: {},
@@ -96,6 +104,18 @@ function applyEvent(state: BoardState, e: BoardEvent): void {
       state.title = e.payload.title;
       return;
 
+    case 'page.create':
+      // 页 id 用事件 id：事件本身已经全局唯一，同步时不用再额外造 id
+      if (!state.pages.some((p) => p.id === e.id)) {
+        state.pages.push({
+          id: e.id,
+          title: e.payload.title ?? null,
+          blocks: [],
+          strokes: [],
+        });
+      }
+      return;
+
     case 'ai.write':
       applyWrite(state, e.payload, e.id);
       return;
@@ -109,16 +129,22 @@ function applyEvent(state: BoardState, e: BoardEvent): void {
       return;
 
     case 'ink.stroke':
-      state.strokes.push(e.payload.stroke);
+      pageOf(state, e.payload.pageId).strokes.push(e.payload.stroke);
       return;
 
     case 'ink.undo':
-      state.strokes = state.strokes.filter((s) => s.id !== e.payload.strokeId);
+      {
+        const page = pageOf(state, e.payload.pageId);
+        page.strokes = page.strokes.filter((s) => s.id !== e.payload.strokeId);
+      }
       return;
 
-    case 'ink.clear':
-      state.strokes = [];
+    case 'ink.clear': {
+      // 旧事件没有 pageId，按第一页清空；新事件只清自己那一页
+      const page = pageOf(state, e.payload?.pageId);
+      page.strokes = [];
       return;
+    }
 
     case 'board.snapshot':
       // 拍照不改变板面本身，只记录"拍过这么一张"。将来做时间轴回放时会用到
@@ -149,27 +175,28 @@ function applyEvent(state: BoardState, e: BoardEvent): void {
 
 /** 应用一次 AI 写板操作 */
 function applyWrite(state: BoardState, op: BoardOp, sourceEventId: string): void {
+  const page = pageOf(state, 'pageId' in op ? op.pageId : undefined);
   switch (op.op) {
     case 'append':
-      state.blocks.push({ region: op.region ?? null, html: op.html, sourceEventId });
+      page.blocks.push({ region: op.region ?? null, html: op.html, sourceEventId, pageId: page.id });
       return;
 
     case 'set': {
-      const index = state.blocks.findIndex((b) => b.region === op.region);
+      const index = page.blocks.findIndex((b) => b.region === op.region);
       if (index === -1) {
         // 要替换的区域不存在 → 退化成追加。
         // 这样 AI 记错区域名时不会丢内容，只是位置不理想
-        state.blocks.push({ region: op.region, html: op.html, sourceEventId });
+        page.blocks.push({ region: op.region, html: op.html, sourceEventId, pageId: page.id });
       } else {
         // ⚠️ 注意 sourceEventId 要换成**新的**那条事件：
         //    块现在的内容是这次 set 写的，反馈该指向这次
-        state.blocks[index] = { region: op.region, html: op.html, sourceEventId };
+        page.blocks[index] = { region: op.region, html: op.html, sourceEventId, pageId: page.id };
       }
       return;
     }
 
     case 'remove':
-      state.blocks = state.blocks.filter((b) => b.region !== op.region);
+      page.blocks = page.blocks.filter((b) => b.region !== op.region);
       return;
 
     default: {
@@ -181,14 +208,50 @@ function applyWrite(state: BoardState, op: BoardOp, sourceEventId: string): void
 
 // ── 给界面用的小工具 ──────────────────────────────────────────
 
+/**
+ * 找到指定页；不存在就回到第一页。
+ *
+ * 这样旧事件（没有 pageId）和同步时可能先到的「写到某页」事件
+ * 都不会把页弄丢 —— 宁可在第一页显示，也不要凭空造一个只有一块的半页。
+ */
+export function pageOf(state: BoardState, pageId?: string): BoardPage {
+  if (pageId !== undefined) {
+    const found = state.pages.find((p) => p.id === pageId);
+    if (found !== undefined) return found;
+  }
+  return state.pages[0]!;
+}
+
+/** 最后开的那一页（空板或全空页时兜底） */
+export function lastPage(state: BoardState): BoardPage {
+  return state.pages[state.pages.length - 1] ?? state.pages[0]!;
+}
+
+/**
+ * 打开一块板时该先看哪一页。
+ *
+ * 优先「最后一页有内容的」而不是「最后开的一页」：用户点了一次 + 却没写，
+ * 刷新后不应该落在一片空白里、让人以为内容丢了。
+ */
+export function startupPage(state: BoardState): BoardPage {
+  for (let i = state.pages.length - 1; i >= 0; i -= 1) {
+    const page = state.pages[i];
+    if (page !== undefined && (page.blocks.length > 0 || page.strokes.length > 0)) return page;
+  }
+  return lastPage(state);
+}
+
 /** 当前还能撤销的那一笔（也就是最后画上去的那一笔） */
-export function lastStroke(state: BoardState): Stroke | null {
-  return state.strokes.length > 0 ? (state.strokes[state.strokes.length - 1] ?? null) : null;
+export function lastStroke(state: BoardState, pageId?: string): Stroke | null {
+  const strokes = pageOf(state, pageId).strokes;
+  return strokes.length > 0 ? (strokes[strokes.length - 1] ?? null) : null;
 }
 
 /** 笔迹总采样点数（调试读数用） */
 export function totalPoints(state: BoardState): number {
   let n = 0;
-  for (const s of state.strokes) n += s.points.length;
+  for (const page of state.pages) {
+    for (const s of page.strokes) n += s.points.length;
+  }
   return n;
 }

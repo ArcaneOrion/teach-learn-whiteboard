@@ -40,8 +40,9 @@ describe('composeBoard', () => {
   it('空日志折叠出空板面', () => {
     const state = composeBoard('b1', []);
     expect(state.title).toBe('');
-    expect(state.blocks).toEqual([]);
-    expect(state.strokes).toEqual([]);
+    expect(state.pages).toHaveLength(1);
+    expect(state.pages[0]?.blocks).toEqual([]);
+    expect(state.pages[0]?.strokes).toEqual([]);
     expect(state.choices).toBeNull();
   });
 
@@ -62,7 +63,7 @@ describe('composeBoard', () => {
     const state = composeBoard('b1', events);
 
     expect(state.title).toBe('板 A');
-    expect(state.strokes).toHaveLength(1);
+    expect(state.pages[0]?.strokes).toHaveLength(1);
   });
 });
 
@@ -74,15 +75,15 @@ describe('ai.write 的三种操作', () => {
     log.aiWrite({ op: 'append', html: '<p>第一段</p>', region: 'a' });
     log.aiWrite({ op: 'append', html: '<p>第二段</p>', region: 'b' });
 
-    const { blocks } = composeBoard('b1', log.all);
-    expect(blocks.map((b) => b.region)).toEqual(['a', 'b']);
-    expect(blocks[1]?.html).toBe('<p>第二段</p>');
+    const page = composeBoard('b1', log.all).pages[0]!;
+    expect(page.blocks.map((b) => b.region)).toEqual(['a', 'b']);
+    expect(page.blocks[1]?.html).toBe('<p>第二段</p>');
   });
 
   it('append 不带 region 时区域记为 null', () => {
     const log = makeLog();
     log.aiWrite({ op: 'append', html: '<p>x</p>' });
-    expect(composeBoard('b1', log.all).blocks[0]?.region).toBeNull();
+    expect(composeBoard('b1', log.all).pages[0]?.blocks[0]?.region).toBeNull();
   });
 
   it('set 替换指定区域，且不改变其它块的位置', () => {
@@ -92,9 +93,9 @@ describe('ai.write 的三种操作', () => {
     log.aiWrite({ op: 'append', html: '尾', region: 'c' });
     log.aiWrite({ op: 'set', region: 'a', html: '新' });
 
-    const { blocks } = composeBoard('b1', log.all);
-    expect(blocks.map((b) => b.region)).toEqual(['a', 'b', 'c']);
-    expect(blocks.map((b) => b.html)).toEqual(['新', '中间的', '尾']);
+    const page = composeBoard('b1', log.all).pages[0]!;
+    expect(page.blocks.map((b) => b.region)).toEqual(['a', 'b', 'c']);
+    expect(page.blocks.map((b) => b.html)).toEqual(['新', '中间的', '尾']);
   });
 
   it('set 一个不存在的区域 → 退化成追加，不丢内容', () => {
@@ -102,9 +103,9 @@ describe('ai.write 的三种操作', () => {
     log.aiWrite({ op: 'append', html: '原来的', region: 'a' });
     log.aiWrite({ op: 'set', region: '不存在的区域', html: '内容' });
 
-    const { blocks } = composeBoard('b1', log.all);
-    expect(blocks).toHaveLength(2);
-    expect(blocks[1]?.html).toBe('内容');
+    const page = composeBoard('b1', log.all).pages[0]!;
+    expect(page.blocks).toHaveLength(2);
+    expect(page.blocks[1]?.html).toBe('内容');
   });
 
   it('remove 按区域名删掉那一块，其它块不动', () => {
@@ -113,8 +114,8 @@ describe('ai.write 的三种操作', () => {
     log.aiWrite({ op: 'append', html: 'B', region: 'b' });
     log.aiWrite({ op: 'remove', region: 'a' });
 
-    const { blocks } = composeBoard('b1', log.all);
-    expect(blocks.map((b) => b.region)).toEqual(['b']);
+    const page = composeBoard('b1', log.all).pages[0]!;
+    expect(page.blocks.map((b) => b.region)).toEqual(['b']);
   });
 });
 
@@ -127,7 +128,7 @@ describe('笔迹事件', () => {
     log.writeStroke(stroke('s2', 5));
 
     const state = composeBoard('b1', log.all);
-    expect(state.strokes.map((s) => s.id)).toEqual(['s1', 's2']);
+    expect(state.pages[0]?.strokes.map((s) => s.id)).toEqual(['s1', 's2']);
     expect(totalPoints(state)).toBe(8);
   });
 
@@ -138,7 +139,7 @@ describe('笔迹事件', () => {
     log.writeStroke(stroke('s3'));
     log.undoStroke('s2');
 
-    expect(composeBoard('b1', log.all).strokes.map((s) => s.id)).toEqual(['s1', 's3']);
+    expect(composeBoard('b1', log.all).pages[0]?.strokes.map((s) => s.id)).toEqual(['s1', 's3']);
   });
 
   it('撤销是「追加一条撤销事件」，原事件仍在日志里', () => {
@@ -150,7 +151,7 @@ describe('笔迹事件', () => {
     // 这是关键：日志只增不减，所以同步和回放不会错乱
     expect(log.all.length).toBe(before + 1);
     expect(log.all.some((e) => e.kind === 'ink.stroke')).toBe(true);
-    expect(composeBoard('b1', log.all).strokes).toHaveLength(0);
+    expect(composeBoard('b1', log.all).pages[0]?.strokes).toHaveLength(0);
   });
 
   it('ink.clear 清空全部笔迹，但不清空 AI 写的板面块', () => {
@@ -161,8 +162,8 @@ describe('笔迹事件', () => {
     log.clearInk();
 
     const state = composeBoard('b1', log.all);
-    expect(state.strokes).toHaveLength(0);
-    expect(state.blocks).toHaveLength(1);
+    expect(state.pages[0]?.strokes).toHaveLength(0);
+    expect(state.pages[0]?.blocks).toHaveLength(1);
   });
 
   it('清空之后还能继续画', () => {
@@ -171,7 +172,7 @@ describe('笔迹事件', () => {
     log.clearInk();
     log.writeStroke(stroke('s2'));
 
-    expect(composeBoard('b1', log.all).strokes.map((s) => s.id)).toEqual(['s2']);
+    expect(composeBoard('b1', log.all).pages[0]?.strokes.map((s) => s.id)).toEqual(['s2']);
   });
 
   it('lastStroke 返回最后画上去的那一笔', () => {
@@ -205,8 +206,8 @@ describe('AI 出选项与用户作答', () => {
     log.say('这里没懂');
     const after = composeBoard('b1', log.all);
 
-    expect(after.strokes).toEqual(before.strokes);
-    expect(after.blocks).toEqual(before.blocks);
+    expect(after.pages[0]?.strokes).toEqual(before.pages[0]?.strokes);
+    expect(after.pages[0]?.blocks).toEqual(before.pages[0]?.blocks);
   });
 });
 
@@ -239,8 +240,8 @@ describe('视觉回流（截图）', () => {
     log.snapshot({ attachmentId: 'att-1', text: '看这里' });
     const after = composeBoard('b1', log.all);
 
-    expect(after.blocks).toEqual(before.blocks);
-    expect(after.strokes).toEqual(before.strokes);
+    expect(after.pages[0]?.blocks).toEqual(before.pages[0]?.blocks);
+    expect(after.pages[0]?.strokes).toEqual(before.pages[0]?.strokes);
     expect(after.snapshots).toHaveLength(1);
   });
 
@@ -267,7 +268,7 @@ describe('对 AI 输出表态', () => {
   it('★ 块记住了它是哪条事件写出来的（反馈要指向事件，不是位置）', () => {
     const log = makeLog();
     const event = log.aiWrite({ op: 'append', html: '<p>x</p>', region: 'a' });
-    const block = composeBoard('b1', log.all).blocks[0];
+    const block = composeBoard('b1', log.all).pages[0]?.blocks[0];
     expect(block?.sourceEventId).toBe(event.id);
   });
 
@@ -276,7 +277,7 @@ describe('对 AI 输出表态', () => {
     log.aiWrite({ op: 'append', html: '<p>旧</p>', region: 'a' });
     const rewrite = log.aiWrite({ op: 'set', region: 'a', html: '<p>新</p>' });
 
-    const block = composeBoard('b1', log.all).blocks[0];
+    const block = composeBoard('b1', log.all).pages[0]?.blocks[0];
     // 块现在的内容是 set 写的，反馈该指向 set
     expect(block?.sourceEventId).toBe(rewrite.id);
   });
@@ -325,8 +326,8 @@ describe('对 AI 输出表态', () => {
     log.giveFeedback(written.id, 'useful');
     const after = composeBoard('b1', log.all);
 
-    expect(after.blocks).toEqual(before.blocks);
-    expect(after.strokes).toEqual(before.strokes);
+    expect(after.pages[0]?.blocks).toEqual(before.pages[0]?.blocks);
+    expect(after.pages[0]?.strokes).toEqual(before.pages[0]?.strokes);
   });
 
   it('反馈事件由用户产生（不是 AI 自己给自己打分）', () => {
@@ -395,8 +396,8 @@ describe('板的重命名', () => {
     log.renameBoard('新名字');
     const after = composeBoard('b1', log.all);
 
-    expect(after.blocks).toEqual(before.blocks);
-    expect(after.strokes).toEqual(before.strokes);
+    expect(after.pages[0]?.blocks).toEqual(before.pages[0]?.blocks);
+    expect(after.pages[0]?.strokes).toEqual(before.pages[0]?.strokes);
     expect(after.title).toBe('新名字');
   });
 

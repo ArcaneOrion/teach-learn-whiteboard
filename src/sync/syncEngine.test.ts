@@ -100,8 +100,8 @@ describe('两台设备同步', () => {
 
     // 板面上两块都在
     const state = composeBoard('b1', eventsA);
-    expect(state.blocks.map((b) => b.region).sort()).toEqual(['a1', 'b1']);
-    expect(state.strokes.map((s) => s.id)).toEqual(['s-b']);
+    expect(state.pages[0]?.blocks.map((b) => b.region).sort()).toEqual(['a1', 'b1']);
+    expect(state.pages[0]?.strokes.map((s) => s.id)).toEqual(['s-b']);
   });
 
   it('★ 反复同步不会长出重复数据（幂等）', async () => {
@@ -247,7 +247,7 @@ describe('两台设备同步', () => {
     );
     expect(states[1]).toEqual(states[0]);
     expect(states[2]).toEqual(states[0]);
-    expect(states[0]?.blocks.map((b) => b.region)).toEqual(['b']);
-    expect(states[0]?.strokes).toHaveLength(1);
+    expect(states[0]?.pages[0]?.blocks.map((b) => b.region)).toEqual(['b']);
+    expect(states[0]?.pages[0]?.strokes).toHaveLength(1);
   });
 });
