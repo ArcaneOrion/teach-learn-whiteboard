@@ -66,7 +66,7 @@ import { boot } from './app/boot';
 // ── 组合根 ─────────────────────────────────────────────────────
 
 // 备份里要写的版本号 —— scripts/version.mjs 就靠这行
-export const APP_VERSION = '0.1.13';
+export const APP_VERSION = '0.1.14';
 
 const el = getElements();
 const state = createAppState();

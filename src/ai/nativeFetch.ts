@@ -105,6 +105,22 @@ function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
 }
 
 /**
+ * 原生响应头 → 交给新 Response 之前先去掉「已经由我们解码过」的那几项。
+ *
+ * Android 的 HttpURLConnection 会自己处理 gzip，返回的 data 已经是解码后的文本；
+ * 但响应头里可能还留着 `content-encoding: gzip` / `content-length`。原样把它
+ * 挂到我们自己用正文造出来的 Response 上，浏览器会按头去再解一次 —— 正文就废了。
+ */
+function sanitizeResponseHeaders(headers: Record<string, string>): Record<string, string> {
+  const drop = new Set(['content-encoding', 'content-length', 'transfer-encoding', 'connection']);
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    if (!drop.has(key.toLowerCase())) out[key] = value;
+  }
+  return out;
+}
+
+/**
  * 生成一个 fetch 实现：优先走原生 HTTP，失败就退回普通 fetch。
  *
  * @param fetchInner 普通 fetch（留给浏览器/降级，也方便测试）
@@ -136,7 +152,7 @@ export function nativeFetch(
             : JSON.stringify(response.data),
         {
           status: response.status,
-          headers: response.headers,
+          headers: sanitizeResponseHeaders(response.headers),
         },
       );
     } catch (err) {

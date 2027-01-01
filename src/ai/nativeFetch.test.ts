@@ -165,3 +165,25 @@ describe('超时与取消（原生请求不停留在界面）', () => {
     expect(await res.text()).toBe('');
   });
 });
+
+describe('原生响应头清理（避免二次解码）', () => {
+  it('★ 去掉 content-encoding / content-length（Android 已解码过正文）', async () => {
+    requestMock.mockResolvedValue({
+      status: 200,
+      headers: {
+        'Content-Type': 'text/event-stream',
+        'content-encoding': 'gzip',
+        'Content-Length': '1234',
+        'x-request-id': 'abc',
+      },
+      data: 'data: {}\n\n',
+    });
+    const inner = vi.fn();
+    const res = await nativeFetch(inner as unknown as typeof fetch)('https://x/v1', { method: 'GET' });
+    expect(res.headers.get('content-encoding')).toBeNull();
+    expect(res.headers.get('content-length')).toBeNull();
+    expect(res.headers.get('content-type')).toBe('text/event-stream');
+    expect(res.headers.get('x-request-id')).toBe('abc');
+    expect(await res.text()).toBe('data: {}\n\n');
+  });
+});
