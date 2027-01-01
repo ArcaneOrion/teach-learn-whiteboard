@@ -217,6 +217,13 @@
           <input type="checkbox" id="f-vision" checked />
           <span>模型能看图片（多模态）—— 关掉后「截图给 AI 看」不会发图</span>
         </label>
+        <label class="check">
+          <input type="checkbox" id="f-native" />
+          <span>
+            走原生网络（绕开浏览器跨域限制；只在手机 App 里有效）。
+            这家渠道在网页里报「Failed to fetch」时勾上 —— 代价是不能逐字流式显示
+          </span>
+        </label>
         <details class="advanced" id="f-advanced">
           <summary>高级选项（超时、重试、请求头、采样参数…）</summary>
           <label class="field">

@@ -41,6 +41,7 @@ function makeDom() {
         <input id="f-key" />
         <input id="f-models" />
         <input id="f-vision" type="checkbox" checked />
+        <input id="f-native" type="checkbox" />
         <details id="f-advanced">
           <input id="f-timeout" type="number" />
           <input id="f-retries" type="number" />
@@ -402,5 +403,38 @@ describe('maxTokensField（商汤实测用 max_tokens）', () => {
     expect((h.onUpdate.mock.calls[0]?.[0] as ChannelConfig).compat).toEqual({
       maxTokensField: 'max_tokens',
     });
+  });
+});
+
+describe('「走原生网络」开关', () => {
+  it('★ 勾上后渠道带上 nativeHttp，取消勾选会删掉', async () => {
+    const h = await setup();
+    query<HTMLInputElement>('#f-name').value = 'SenseNova';
+    query<HTMLInputElement>('#f-url').value = 'https://token.sensenova.cn/v1';
+    query<HTMLInputElement>('#f-models').value = 'sensenova-6.9-flash';
+    query<HTMLInputElement>('#f-native').checked = true;
+    query<HTMLButtonElement>('#f-add').click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect((h.onAdd.mock.calls[0]?.[0] as ChannelConfig).nativeHttp).toBe(true);
+
+    // 编辑：取消勾选 → 字段消失
+    const edit = [...document.querySelectorAll<HTMLButtonElement>('#channel-list button')].find(
+      (b) => b.textContent === '编辑',
+    );
+    edit?.click();
+    expect(query<HTMLInputElement>('#f-native').checked).toBe(false);
+    query<HTMLButtonElement>('#f-add').click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect((h.onUpdate.mock.calls[0]?.[0] as ChannelConfig).nativeHttp).toBeUndefined();
+  });
+
+  it('编辑时能回填 nativeHttp=true', async () => {
+    const h = await setup();
+    h.channels[0]!.nativeHttp = true;
+    const edit = [...document.querySelectorAll<HTMLButtonElement>('#channel-list button')].find(
+      (b) => b.textContent === '编辑',
+    );
+    edit?.click();
+    expect(query<HTMLInputElement>('#f-native').checked).toBe(true);
   });
 });

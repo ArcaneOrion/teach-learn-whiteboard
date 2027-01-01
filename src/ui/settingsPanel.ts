@@ -76,6 +76,7 @@ export class SettingsPanel {
   private readonly keyInput: HTMLInputElement;
   private readonly modelsInput: HTMLInputElement;
   private readonly visionInput: HTMLInputElement;
+  private readonly nativeInput: HTMLInputElement;
   private readonly timeoutInput: HTMLInputElement;
   private readonly retriesInput: HTMLInputElement;
   private readonly contextInput: HTMLInputElement;
@@ -110,6 +111,7 @@ export class SettingsPanel {
     this.keyInput = el<HTMLInputElement>(this.dialog, '#f-key');
     this.modelsInput = el<HTMLInputElement>(this.dialog, '#f-models');
     this.visionInput = el<HTMLInputElement>(this.dialog, '#f-vision');
+    this.nativeInput = el<HTMLInputElement>(this.dialog, '#f-native');
     this.timeoutInput = el<HTMLInputElement>(this.dialog, '#f-timeout');
     this.retriesInput = el<HTMLInputElement>(this.dialog, '#f-retries');
     this.contextInput = el<HTMLInputElement>(this.dialog, '#f-context');
@@ -157,6 +159,7 @@ export class SettingsPanel {
     this.urlInput.value = channel.baseUrl;
     this.modelsInput.value = channel.modelIds.join(', ');
     this.visionInput.checked = channel.supportsVision !== false;
+    this.nativeInput.checked = channel.nativeHttp === true;
     this.timeoutInput.value = channel.timeoutMs === undefined ? '' : String(channel.timeoutMs);
     this.retriesInput.value = channel.maxRetries === undefined ? '' : String(channel.maxRetries);
     this.contextInput.value = channel.contextWindow === undefined ? '' : String(channel.contextWindow);
@@ -210,6 +213,7 @@ export class SettingsPanel {
     this.keyInput.value = '';
     this.modelsInput.value = '';
     this.visionInput.checked = true;
+    this.nativeInput.checked = false;
     this.timeoutInput.value = '';
     this.retriesInput.value = '';
     this.contextInput.value = '';
@@ -367,6 +371,7 @@ export class SettingsPanel {
     if (this.maxFieldSelect.value !== '') compat.maxTokensField = this.maxFieldSelect.value;
 
     const vision = this.visionInput.checked;
+    const nativeHttp = this.nativeInput.checked;
     const advanced: Partial<ChannelConfig> = {};
     if (timeoutMs !== undefined) advanced.timeoutMs = timeoutMs;
     if (maxRetries !== undefined) advanced.maxRetries = maxRetries;
@@ -390,6 +395,7 @@ export class SettingsPanel {
           kind: 'user',
           unstable: false,
           supportsVision: vision,
+          ...(nativeHttp ? { nativeHttp: true } : {}),
           ...advanced,
         }
       : {
@@ -398,6 +404,7 @@ export class SettingsPanel {
           baseUrl,
           modelIds,
           supportsVision: vision,
+          ...(nativeHttp ? { nativeHttp: true } : {}),
           ...advanced,
         };
 
@@ -409,6 +416,7 @@ export class SettingsPanel {
      * 所以这里按表单当前状态，把留空的字段显式 delete 掉。
      */
     if (this.editing !== null) {
+      if (!nativeHttp) delete channel.nativeHttp;
       if (timeoutMs === undefined) delete channel.timeoutMs;
       if (maxRetries === undefined) delete channel.maxRetries;
       if (contextWindow === undefined) delete channel.contextWindow;

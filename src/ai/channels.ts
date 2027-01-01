@@ -106,6 +106,21 @@ export interface ChannelConfig {
    * 端点不支持的话会被忽略，不会报错。
    */
   cacheRetention?: 'none' | 'short' | 'long';
+  /**
+   * 走安卓原生 HTTP（绕过 WebView 的 CORS 检查）。
+   *
+   * 为什么需要：有些厂商的端点（实测 SenseNova token.sensenova.cn）的
+   * CORS 预检恒返回 404、且不带 Access-Control-Allow-Headers —— 浏览器
+   * 里带 Authorization 的 POST 必被拦，报成 `Failed to fetch`；而 curl/Node
+   * 不走预检，请求是通的。App 里跑的是 WebView，同样受这个限制。
+   *
+   * 打开后，这个渠道的请求改走 Capacitor 的原生 HTTP 插件（安卓的原生网络栈），
+   * 不受浏览器跨域检查约束。代价：原生 HTTP 返回**完整响应**，不是逐字流式，
+   * 模型会思考一会儿再一次性出现（而不是一个字一个字蹦出来）。
+   *
+   * 只在真机上有效；浏览器里会退回普通 fetch。
+   */
+  nativeHttp?: boolean;
 }
 
 /** 内置渠道。填的时候必须是**公开可用**的地址。 */

@@ -10,6 +10,7 @@ import type { Context } from '@earendil-works/pi-ai';
 
 import { blobToBase64 } from '../base64';
 import { runTurn } from '../ai/agent';
+import { nativeFetch } from '../ai/nativeFetch';
 import { boardTools } from '../ai/tools';
 import { explainError } from '../ai/errors';
 import { describeUserTurn, systemPrompt } from '../ai/prompt';
@@ -159,6 +160,7 @@ export function createTurn(
         execute: tools.executeTool,
         signal,
         requestOptions: channelRequestOptions(state),
+        ...(channelNativeHttp(state) ? { fetch: nativeFetch(globalThis.fetch, channelTimeoutMs(state)) } : {}),
         onTextDelta: (delta) => {
           turn.answer += delta;
           transcriptPanel?.notify();
@@ -212,6 +214,16 @@ export function createTurn(
 }
 
 /**
+ * 当前渠道是否要「走原生网络」（绕过 WebView 的 CORS 检查）。
+ *
+ * 只认用户自己配的渠道 —— 内置/演示渠道不走网络。
+ */
+export function channelNativeHttp(state: AppState): boolean {
+  const channel = state.userChannels.find((c) => c.id === state.activeChannelId);
+  return channel?.nativeHttp === true;
+}
+
+/**
  * 从当前渠道读出请求级选项。
  *
  * 这些都是 DSH 里 provider profile 的字段；这里按渠道配置透传给 pi-ai。
@@ -239,4 +251,12 @@ export function channelRequestOptions(state: AppState): {
   if (channel.samplingParams !== undefined) out.samplingParams = channel.samplingParams;
   if (channel.cacheRetention !== undefined) out.cacheRetention = channel.cacheRetention;
   return out;
+}
+
+/** 当前渠道的超时（给原生请求用；没配就交给原生默认） */
+export function channelTimeoutMs(state: AppState): number | undefined {
+  const channel = state.userChannels.find((c) => c.id === state.activeChannelId);
+  return typeof channel?.timeoutMs === 'number' && channel.timeoutMs > 0
+    ? channel.timeoutMs
+    : undefined;
 }

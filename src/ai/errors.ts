@@ -85,7 +85,8 @@ export function explainError(err: unknown, where: 'browser' | 'app' = 'browser')
      */
     const cors =
       where === 'browser'
-        ? '① **这家渠道不允许网页直连**（跨域 CORS）—— 注意：用 curl / Postman 试是通的，因为它们不发预检，说明不了问题；'
+        ? '① **这家渠道不允许网页直连**（跨域 CORS）—— 注意：用 curl / Postman 试是通的，因为它们不发预检，说明不了问题；' +
+          '可以在这个渠道的编辑里勾上「走原生网络」，让请求走安卓原生 HTTP 绕开跨域检查（只在手机 App 里有效）；'
         : '① 这家渠道连不上（地址不对或服务没在跑）；';
     return `连接失败。常见原因：${cors}② Base URL 填错了（一般要带 /v1）；③ 网络不通，或需要代理。`;
   }

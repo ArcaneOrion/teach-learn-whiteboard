@@ -40,3 +40,16 @@ describe('channelRequestOptions', () => {
     expect(channelRequestOptions(stateWith(undefined))).toEqual({});
   });
 });
+
+describe('channelNativeHttp（原生请求开关）', () => {
+  it('渠道勾了 nativeHttp → 该渠道走原生网络', async () => {
+    const { channelNativeHttp } = await import('./turn');
+    expect(channelNativeHttp(stateWith({ nativeHttp: true }))).toBe(true);
+  });
+
+  it('没勾或没有该渠道 → false', async () => {
+    const { channelNativeHttp } = await import('./turn');
+    expect(channelNativeHttp(stateWith({}))).toBe(false);
+    expect(channelNativeHttp(stateWith(undefined))).toBe(false);
+  });
+});
