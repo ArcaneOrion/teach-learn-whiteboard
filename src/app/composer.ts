@@ -149,6 +149,27 @@ export function createComposer(
     hint.textContent = '选一个';
     el.choiceBar.append(hint);
 
+    /**
+     * 关闭键：模型给了选项，但用户想自己说 / 不想被挡住屏幕。
+     *
+     * 不是「不选」= 一直挂着 —— 用户明确要把它收起来。
+     * 记一条 user.dismiss-choices 事件，折叠后 choices 为 null，
+     * 选项条自然消失；模型下一轮也知道用户没有选它给的任何一项。
+     */
+    const dismiss = document.createElement('button');
+    dismiss.className = 'btn choicebar__dismiss';
+    dismiss.type = 'button';
+    dismiss.textContent = '×';
+    dismiss.setAttribute('aria-label', '关闭这些选项');
+    dismiss.title = '不想选，自己说';
+    dismiss.addEventListener('click', () => {
+      const theLog = state.log;
+      if (theLog === null || state.running) return;
+      theLog.dismissChoices();
+      state.recompose();
+    });
+    el.choiceBar.append(dismiss);
+
     for (const choice of choices) {
       const btn = document.createElement('button');
       btn.className = 'btn';

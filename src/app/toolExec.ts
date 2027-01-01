@@ -141,6 +141,34 @@ export function createToolExecutors(
         };
       }
 
+      if (op === 'delete_page') {
+        if (pageArg === undefined) {
+          return {
+            result: 'op=delete_page 时必须给 page（第几页，从 1 开始）。',
+            isError: true,
+          };
+        }
+        if (state.board.pages.length <= 1) {
+          return { result: '板上只剩这一页了，不能再删。', isError: true };
+        }
+        const pageNumber = state.board.pages.findIndex((p) => p.id === targetPage.id) + 1;
+        theLog.deletePage(targetPage.id, 'ai');
+        // 删掉的是 AI 自己正在写的那一页 → 它下一次写要落到剩下的最后一页
+        if (state.aiPageId === targetPage.id) {
+          const rest = state.board.pages.filter((p) => p.id !== targetPage.id);
+          state.aiPageId = (rest[rest.length - 1] ?? rest[0])?.id ?? state.currentPageId;
+        }
+        state.recompose();
+        // 用户正看着被删的那一页 → 界面自动翻到最近的一页，而不是停在一片空白上
+        if (state.currentPageId === targetPage.id) {
+          state.showPage(state.aiPageId);
+        }
+        notice?.show(`AI 删掉了第 ${String(pageNumber)} 页`);
+        return {
+          result: `已删掉第 ${String(pageNumber)} 页。这块板现在还有 ${String(state.board.pages.length)} 页。`,
+        };
+      }
+
       if (op === 'append') {
         if (html === undefined) return { result: 'op=append 时必须给 html', isError: true };
         const tooFull = checkPageCapacity(targetPage, { op: 'append', html });

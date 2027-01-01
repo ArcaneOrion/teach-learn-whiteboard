@@ -49,7 +49,7 @@ function makeHarness(choices: { id: string; label: string }[] | null = null) {
     abortController: null,
     pendingSnapshot: null,
     activeModel: () => ({ id: 'm' }),
-    log: { answer: vi.fn() },
+    log: { answer: vi.fn(), dismissChoices: vi.fn() },
     recompose: vi.fn(),
     sendTurn: vi.fn(),
     store: { putAttachment: vi.fn(async () => {}) },
@@ -116,7 +116,7 @@ describe('选项条不被抽屉状态影响', () => {
   it('点选项会把用户的选择送回对话，并清掉选项条', () => {
     const { composer, el, state } = makeHarness([{ id: 'a', label: '继续' }]);
     composer.paintChoices();
-    el.choiceBar.querySelector('button')?.click();
+    el.choiceBar.querySelector<HTMLButtonElement>('button:not(.choicebar__dismiss)')?.click();
 
     expect(state.log?.answer).toHaveBeenCalledWith('a');
     expect(state.sendTurn).toHaveBeenCalledWith('继续');
@@ -167,5 +167,28 @@ describe('用户截图（一支笔点按）', () => {
     el.pendingClearBtn.click();
     expect(state.pendingSnapshot).toBeNull();
     expect(el.pendingBar.hidden).toBe(true);
+  });
+});
+
+describe('选项条关闭键（不想选、自己说）', () => {
+  it('★ 选项条上有「×」关闭键，点它记一条 dismiss 事件并收起选项条', () => {
+    const { composer, el, state } = makeHarness([{ id: 'a', label: '继续' }]);
+    composer.paintChoices();
+    const dismiss = el.choiceBar.querySelector<HTMLButtonElement>('.choicebar__dismiss');
+    expect(dismiss).not.toBeNull();
+
+    dismiss!.click();
+
+    expect((state.log as unknown as { dismissChoices: ReturnType<typeof vi.fn> }).dismissChoices).toHaveBeenCalled();
+    expect(state.recompose).toHaveBeenCalled();
+    // 点关闭不会替你选任何一项，也不会发消息
+    expect(state.sendTurn).not.toHaveBeenCalled();
+  });
+
+  it('关闭键不会被误当成立即点选某一项', () => {
+    const { composer, el, state } = makeHarness([{ id: 'a', label: '继续' }]);
+    composer.paintChoices();
+    el.choiceBar.querySelector<HTMLButtonElement>('.choicebar__dismiss')!.click();
+    expect((state.log as unknown as { answer: ReturnType<typeof vi.fn> }).answer).not.toHaveBeenCalled();
   });
 });

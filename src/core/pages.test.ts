@@ -216,3 +216,45 @@ describe('页容量守卫', () => {
     expect(estimatePageWeight({ blocks: [], strokes: [stroke('s1', 80)] })).toBe(10);
   });
 });
+
+describe('删除整页（page.delete）', () => {
+  it('删掉指定页，其他页不受影响', () => {
+    const log = makeLog();
+    const p2 = log.newPage('ai');
+    log.aiWrite({ op: 'append', html: '<p>一</p>', region: 'a' });
+    log.aiWrite({ op: 'append', html: '<p>二</p>', region: 'b', pageId: p2.id });
+    log.deletePage(p2.id);
+
+    const board = composeBoard('b1', log.all);
+    expect(board.pages.map((p) => p.id)).toEqual(['p:default']);
+    expect(board.pages[0]?.blocks[0]?.region).toBe('a');
+  });
+
+  it('★ 至少保留一页 —— 删最后一页是空操作（界面不会没有板可看）', () => {
+    const log = makeLog();
+    log.deletePage('p:default');
+    const board = composeBoard('b1', log.all);
+    expect(board.pages).toHaveLength(1);
+  });
+
+  it('删除可以靠日志恢复（事件只追加，不真删）', () => {
+    const log = makeLog();
+    const p2 = log.newPage('ai');
+    log.aiWrite({ op: 'append', html: '<p>要删的</p>', region: 'a', pageId: p2.id });
+    log.deletePage(p2.id);
+    expect(composeBoard('b1', log.all).pages).toHaveLength(1);
+    // 原始事件还在，删掉 page.delete 重新折叠就能找回（将来做撤销用）
+    const withoutDelete = log.all.filter((e) => e.kind !== 'page.delete');
+    expect(composeBoard('b1', withoutDelete).pages).toHaveLength(2);
+  });
+});
+
+describe('用户关掉选项（user.dismiss-choices）', () => {
+  it('关掉之后 choices 清空，不假装用户选了某项', () => {
+    const log = makeLog();
+    log.aiAsk([{ id: 'a', label: '继续' }]);
+    expect(composeBoard('b1', log.all).choices).toHaveLength(1);
+    log.dismissChoices();
+    expect(composeBoard('b1', log.all).choices).toBeNull();
+  });
+});

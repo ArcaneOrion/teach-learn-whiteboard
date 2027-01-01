@@ -21,11 +21,15 @@ export type EventKind =
   | 'board.rename'
   // 显式翻页：模型或用户开一新页
   | 'page.create'
+  // 删掉一整页（只从可见页里移除；事件日志还在，以后能恢复）
+  | 'page.delete'
   // AI 写板面
   | 'ai.write'
   | 'ai.ask'
   // 用户动作
   | 'user.answer'
+  /** 用户不想从模型给的选项里挑，直接把它关掉 */
+  | 'user.dismiss-choices'
   | 'user.say'
   // 笔迹
   | 'ink.stroke'
@@ -118,9 +122,12 @@ export type BoardEvent = EventEnvelope &
      * 这样同步到别的设备时不需要再单独生成一份 id。
      */
     | { kind: 'page.create'; payload: { title?: string } }
+    /** 删掉某一页。pageId 指向 page.create 那条事件的 id（默认第一页用 DEFAULT_PAGE_ID） */
+    | { kind: 'page.delete'; payload: { pageId: string } }
     | { kind: 'ai.write'; payload: BoardOp }
     | { kind: 'ai.ask'; payload: { choices: Choice[] } }
     | { kind: 'user.answer'; payload: { choiceId: string } }
+    | { kind: 'user.dismiss-choices'; payload: null }
     | { kind: 'user.say'; payload: { text: string } }
     | { kind: 'ink.stroke'; payload: { stroke: Stroke; pageId?: string } }
     | { kind: 'ink.undo'; payload: { strokeId: string; pageId?: string } }

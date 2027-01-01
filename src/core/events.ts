@@ -148,6 +148,16 @@ export class EventLog {
     );
   }
 
+  /**
+   * 删掉一整页。
+   *
+   * 只追加一条事件，不真删日志 —— 这样同步、回放都不会错乱，
+   * 以后也能靠折叠规则把页找回来（比如撤销删除）。
+   */
+  deletePage(pageId: string, actor: Actor = 'ai'): EventOf<'page.delete'> {
+    return this.append(actor, 'page.delete', { pageId });
+  }
+
   // ── AI 写板面 ──────────────────────────────────────────────
 
   aiWrite(op: BoardOp): EventOf<'ai.write'> {
@@ -162,6 +172,11 @@ export class EventLog {
 
   answer(choiceId: string): EventOf<'user.answer'> {
     return this.append('user', 'user.answer', { choiceId });
+  }
+
+  /** 用户关掉模型给的选项（不选，自己另说） */
+  dismissChoices(): EventOf<'user.dismiss-choices'> {
+    return this.append('user', 'user.dismiss-choices', null);
   }
 
   say(text: string): EventOf<'user.say'> {

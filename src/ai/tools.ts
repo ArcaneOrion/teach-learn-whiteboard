@@ -19,7 +19,7 @@ export const TOOL_ASK_USER = 'ask_user';
 export const TOOL_SEARCH_MATERIALS = 'search_materials';
 export const TOOL_CAPTURE_PAGE = 'capture_page';
 
-export const WRITE_OPS = ['append', 'set', 'remove', 'new_page'] as const;
+export const WRITE_OPS = ['append', 'set', 'remove', 'new_page', 'delete_page'] as const;
 
 export const boardTools: Tool[] = [
   {
@@ -33,6 +33,8 @@ export const boardTools: Tool[] = [
       '要删掉某一块，用 remove 并指定 region；',
       '内容写到这一页装不下、或者要讲下一段时，用 op:"new_page" 新开一页，再写进去。',
       'op:"new_page" 只需要 op 字段，不用 html/region；它开完页会成为新的一页。',
+      '用户说「删掉这一页 / 删掉第 N 页」时，用 op:"delete_page" 并传 page=页码（从 1 开始）—— 整页会被删掉。',
+      '只能删掉「有内容的」或「用户明确点名要删」的页；板上至少会留一页，最后删不掉。',
       '整页已经放不下时，不要硬塞，也不要一次重写整页。',
       'html 必须是自包含的 HTML 片段：公式用 MathML，图形用内联 SVG，',
       '样式只用内联 style 属性（<style> 标签会被安全过滤器删掉）。',
@@ -45,6 +47,7 @@ export const boardTools: Tool[] = [
           Type.Literal('set'),
           Type.Literal('remove'),
           Type.Literal('new_page'),
+          Type.Literal('delete_page'),
         ],
         { description: '要做的操作' },
       ),
@@ -62,7 +65,7 @@ export const boardTools: Tool[] = [
         Type.Number({
           description:
             '要操作第几页（从 1 开始）。省略 = 这一轮正在写的那一页。' +
-            '用户点名要改某一页时填它 —— 不必先翻页。',
+            '用户点名要改某一页时填它 —— 不必先翻页。op=delete_page 时必填。',
         }),
       ),
     }),

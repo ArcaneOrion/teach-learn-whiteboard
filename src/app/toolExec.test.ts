@@ -266,3 +266,61 @@ describe('跨页修改（page 参数）', () => {
     expect(state.board.pages[1]?.blocks[0]?.html).toBe('<p>B2</p>');
   });
 });
+
+describe('删除整页（delete_page）', () => {
+  it('★ 指定 page 可以删掉一整页', async () => {
+    const { run, state } = makeHarness();
+    await run({ op: 'append', region: 'p1', html: '<p>第一页</p>' });
+    await run({ op: 'new_page' });
+    await run({ op: 'append', region: 'p2', html: '<p>第二页</p>' });
+    expect(state.board.pages).toHaveLength(2);
+
+    const outcome = await run({ op: 'delete_page', page: 1 });
+
+    expect(outcome.isError).toBeUndefined();
+    expect(state.board.pages).toHaveLength(1);
+    expect(state.board.pages[0]?.blocks[0]?.region).toBe('p2');
+  });
+
+  it('删掉的是用户正看着的那一页 → 界面自动翻到剩下的页', async () => {
+    const { run, state } = makeHarness();
+    await run({ op: 'append', region: 'p1', html: '<p>第一页</p>' });
+    await run({ op: 'new_page' });
+    await run({ op: 'append', region: 'p2', html: '<p>第二页</p>' });
+    state.currentPageId = state.board.pages[0]!.id;
+
+    await run({ op: 'delete_page', page: 1 });
+
+    expect(state.currentPageId).toBe(state.board.pages[0]?.id);
+  });
+
+  it('删的正好是 AI 正在写的那一页 → aiPageId 落到剩下的页，之后还能继续写', async () => {
+    const { run, state } = makeHarness();
+    await run({ op: 'append', region: 'p1', html: '<p>第一页</p>' });
+    await run({ op: 'new_page' });
+    const aiPage = state.aiPageId;
+    await run({ op: 'delete_page', page: 2 });
+
+    expect(state.aiPageId).not.toBe(aiPage);
+    const outcome = await run({ op: 'append', region: '后续', html: '<p>还能写</p>' });
+    expect(outcome.isError).toBeUndefined();
+    expect(state.board.pages[0]?.blocks.some((b) => b.region === '后续')).toBe(true);
+  });
+
+  it('只剩一页时拒绝删除', async () => {
+    const { run, state } = makeHarness();
+    await run({ op: 'append', region: 'p1', html: '<p>唯一</p>' });
+    const outcome = await run({ op: 'delete_page', page: 1 });
+    expect(outcome.isError).toBe(true);
+    expect(state.board.pages).toHaveLength(1);
+  });
+
+  it('不带 page 参数会报错（不猜着删）', async () => {
+    const { run, state } = makeHarness();
+    await run({ op: 'append', region: 'p1', html: '<p>第一页</p>' });
+    await run({ op: 'new_page' });
+    const outcome = await run({ op: 'delete_page' });
+    expect(outcome.isError).toBe(true);
+    expect(state.board.pages).toHaveLength(2);
+  });
+});

@@ -116,6 +116,13 @@ function applyEvent(state: BoardState, e: BoardEvent): void {
       }
       return;
 
+    case 'page.delete':
+      // 至少留一页：全删光会让界面没有可显示的东西，也没有地方再写
+      if (state.pages.length > 1) {
+        state.pages = state.pages.filter((p) => p.id !== e.payload.pageId);
+      }
+      return;
+
     case 'ai.write':
       applyWrite(state, e.payload, e.id);
       return;
@@ -125,6 +132,10 @@ function applyEvent(state: BoardState, e: BoardEvent): void {
       return;
 
     case 'user.answer':
+      state.choices = null;
+      return;
+
+    case 'user.dismiss-choices':
       state.choices = null;
       return;
 

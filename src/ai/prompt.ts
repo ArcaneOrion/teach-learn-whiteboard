@@ -36,7 +36,8 @@ export function systemPrompt(ctx: PromptContext): string {
     (ctx.pageFill >= 0.7 ? '这一页快满了，下一块请先 new_page 再写。' : '');
   const allPages =
     ctx.pages !== undefined && ctx.pages.length > 0
-      ? '整块板的页（用 board_write 的 page 参数可以**直接改任意一页**，不用翻回去）：' +
+      ? '整块板的页（用 board_write 的 page 参数可以**直接改任意一页**，不用翻回去；' +
+        '用户要删某一页时用 op:"delete_page" + page=页码）：' +
         ctx.pages
           .map((p) =>
             `第${String(p.number)}页：${p.regions.length > 0 ? p.regions.join('、') : '（空）'}`,
