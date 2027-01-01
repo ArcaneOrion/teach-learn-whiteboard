@@ -127,16 +127,53 @@ export function createComposer(
 
   // ── 选项条 ──────────────────────────────────────────────────
 
+  /**
+   * 选项条是否被折叠（只留一个小按钮，不挡板面）。
+   *
+   * 折叠只是**显示形式**：模型给的选项还在（board.choices 没变），
+   * 用户想看/想选时点一下就能展开 —— 不是把选项关掉。
+   */
+  let collapsed = false;
+  /** 上一次画的是哪一组选项；新的一组来了就自动展开 */
+  let lastChoicesKey = '';
+
   function paintChoices(): void {
     el.choiceBar.replaceChildren();
 
     const choices = state.board.choices;
     if (choices === null || choices.length === 0) {
       el.choiceBar.hidden = true;
+      el.choiceBar.classList.remove('is-collapsed');
+      collapsed = false;
+      lastChoicesKey = '';
       return;
     }
 
     el.choiceBar.hidden = false;
+
+    // 新的一组选项（id 变了）→ 自动展开；同一组被重画（比如画了一笔）→ 保持折叠
+    const key = choices.map((c) => c.id).join('|');
+    if (key !== lastChoicesKey) {
+      lastChoicesKey = key;
+      collapsed = false;
+    }
+    el.choiceBar.classList.toggle('is-collapsed', collapsed);
+
+    if (collapsed) {
+      // 折叠态：整条收成一个小按钮，尽量不挡住板面
+      const expand = document.createElement('button');
+      expand.className = 'btn choicebar__expand';
+      expand.type = 'button';
+      expand.textContent = `选项（${String(choices.length)}）`;
+      expand.setAttribute('aria-label', '展开选项');
+      expand.setAttribute('aria-expanded', 'false');
+      expand.addEventListener('click', () => {
+        collapsed = false;
+        paintChoices();
+      });
+      el.choiceBar.append(expand);
+      return;
+    }
 
     /**
      * 前面挂一句「选一个」。
@@ -149,30 +186,9 @@ export function createComposer(
     hint.textContent = '选一个';
     el.choiceBar.append(hint);
 
-    /**
-     * 关闭键：模型给了选项，但用户想自己说 / 不想被挡住屏幕。
-     *
-     * 不是「不选」= 一直挂着 —— 用户明确要把它收起来。
-     * 记一条 user.dismiss-choices 事件，折叠后 choices 为 null，
-     * 选项条自然消失；模型下一轮也知道用户没有选它给的任何一项。
-     */
-    const dismiss = document.createElement('button');
-    dismiss.className = 'btn choicebar__dismiss';
-    dismiss.type = 'button';
-    dismiss.textContent = '×';
-    dismiss.setAttribute('aria-label', '关闭这些选项');
-    dismiss.title = '不想选，自己说';
-    dismiss.addEventListener('click', () => {
-      const theLog = state.log;
-      if (theLog === null || state.running) return;
-      theLog.dismissChoices();
-      state.recompose();
-    });
-    el.choiceBar.append(dismiss);
-
     for (const choice of choices) {
       const btn = document.createElement('button');
-      btn.className = 'btn';
+      btn.className = 'btn choicebar__choice';
       btn.type = 'button';
       btn.textContent = choice.label;
       btn.addEventListener('click', () => {
@@ -186,6 +202,25 @@ export function createComposer(
       });
       el.choiceBar.append(btn);
     }
+
+    /**
+     * 折叠键：把选项条收成一个小按钮，别挡着板面。
+     *
+     * 以前这里是「× 关闭」—— 一点就永远关掉了（要等模型下一轮重新问）。
+     * 现在改成折叠：选项还在，想看就看，不想看就收起。
+     */
+    const collapse = document.createElement('button');
+    collapse.className = 'btn choicebar__collapse';
+    collapse.type = 'button';
+    collapse.textContent = '收起';
+    collapse.setAttribute('aria-label', '折叠这些选项');
+    collapse.setAttribute('aria-expanded', 'true');
+    collapse.title = '折叠起来，不挡屏幕';
+    collapse.addEventListener('click', () => {
+      collapsed = true;
+      paintChoices();
+    });
+    el.choiceBar.append(collapse);
   }
 
   // ── 输入条事件 ──────────────────────────────────────────────

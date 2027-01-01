@@ -170,25 +170,77 @@ describe('用户截图（一支笔点按）', () => {
   });
 });
 
-describe('选项条关闭键（不想选、自己说）', () => {
-  it('★ 选项条上有「×」关闭键，点它记一条 dismiss 事件并收起选项条', () => {
-    const { composer, el, state } = makeHarness([{ id: 'a', label: '继续' }]);
+describe('选项条折叠键（收起不挡屏幕、点开再选）', () => {
+  it('★ 点「收起」把选项条叠起来，只留一个小按钮', () => {
+    const { composer, el, state } = makeHarness([
+      { id: 'a', label: '继续' },
+      { id: 'b', label: '换例子' },
+    ]);
     composer.paintChoices();
-    const dismiss = el.choiceBar.querySelector<HTMLButtonElement>('.choicebar__dismiss');
-    expect(dismiss).not.toBeNull();
 
-    dismiss!.click();
+    const collapse = el.choiceBar.querySelector<HTMLButtonElement>('.choicebar__collapse');
+    expect(collapse).not.toBeNull();
+    collapse!.click();
 
-    expect((state.log as unknown as { dismissChoices: ReturnType<typeof vi.fn> }).dismissChoices).toHaveBeenCalled();
-    expect(state.recompose).toHaveBeenCalled();
-    // 点关闭不会替你选任何一项，也不会发消息
+    // 折叠后：整条变窄（is-collapsed），各选项按钮不再铺开
+    expect(el.choiceBar.classList.contains('is-collapsed')).toBe(true);
+    expect(el.choiceBar.querySelector('.choicebar__expand')).not.toBeNull();
+    expect(el.choiceBar.querySelectorAll('.choicebar__choice')).toHaveLength(0);
+    // 折叠不是删除 —— 选项还在，也没有替你选
+    expect(state.board.choices).toHaveLength(2);
+    expect(state.log?.answer).not.toHaveBeenCalled();
     expect(state.sendTurn).not.toHaveBeenCalled();
+    expect(
+      (state.log as unknown as { dismissChoices: ReturnType<typeof vi.fn> }).dismissChoices,
+    ).not.toHaveBeenCalled();
   });
 
-  it('关闭键不会被误当成立即点选某一项', () => {
+  it('★ 折叠后点小按钮能重新展开，选项还是原来那些', () => {
+    const { composer, el } = makeHarness([
+      { id: 'a', label: '继续' },
+      { id: 'b', label: '换例子' },
+    ]);
+    composer.paintChoices();
+    el.choiceBar.querySelector<HTMLButtonElement>('.choicebar__collapse')!.click();
+    expect(el.choiceBar.classList.contains('is-collapsed')).toBe(true);
+
+    el.choiceBar.querySelector<HTMLButtonElement>('.choicebar__expand')!.click();
+
+    expect(el.choiceBar.classList.contains('is-collapsed')).toBe(false);
+    expect([...el.choiceBar.querySelectorAll('.choicebar__choice')].map((b) => b.textContent)).toEqual([
+      '继续',
+      '换例子',
+    ]);
+  });
+
+  it('折叠状态下重画（比如画了一笔）仍然保持折叠', () => {
+    const { composer, el } = makeHarness([{ id: 'a', label: '继续' }]);
+    composer.paintChoices();
+    el.choiceBar.querySelector<HTMLButtonElement>('.choicebar__collapse')!.click();
+
+    composer.paintChoices();
+
+    expect(el.choiceBar.classList.contains('is-collapsed')).toBe(true);
+  });
+
+  it('★ 模型给了新的一组选项 → 自动展开，不需要用户点', () => {
     const { composer, el, state } = makeHarness([{ id: 'a', label: '继续' }]);
     composer.paintChoices();
-    el.choiceBar.querySelector<HTMLButtonElement>('.choicebar__dismiss')!.click();
+    el.choiceBar.querySelector<HTMLButtonElement>('.choicebar__collapse')!.click();
+    expect(el.choiceBar.classList.contains('is-collapsed')).toBe(true);
+
+    // 模型问新的一组（不同 id）
+    state.board = { ...state.board, choices: [{ id: 'x', label: '看例题' }] };
+    composer.paintChoices();
+
+    expect(el.choiceBar.classList.contains('is-collapsed')).toBe(false);
+    expect(el.choiceBar.textContent).toContain('看例题');
+  });
+
+  it('折叠键不会被误当成立即点选某一项', () => {
+    const { composer, el, state } = makeHarness([{ id: 'a', label: '继续' }]);
+    composer.paintChoices();
+    el.choiceBar.querySelector<HTMLButtonElement>('.choicebar__collapse')!.click();
     expect((state.log as unknown as { answer: ReturnType<typeof vi.fn> }).answer).not.toHaveBeenCalled();
   });
 });
