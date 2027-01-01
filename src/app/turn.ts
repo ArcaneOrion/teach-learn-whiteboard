@@ -76,12 +76,17 @@ export function createTurn(
     const regions = aiPage.blocks.map((b) => b.region).filter((r): r is string => r !== null);
     const aiPageIndex = state.board.pages.findIndex((p) => p.id === aiPage.id);
     const materialCount = state.store === null ? 0 : (await state.store.listDocs()).length;
+    const pages = state.board.pages.map((page, index) => ({
+      number: index + 1,
+      regions: page.blocks.map((b) => b.region).filter((r): r is string => r !== null),
+    }));
     const sp = systemPrompt({
       boardTitle: state.board.title,
       regions,
       pageNumber: aiPageIndex + 1,
       pageCount: state.board.pages.length,
       pageFill: pageFill(aiPage),
+      pages,
       materialCount,
     });
 

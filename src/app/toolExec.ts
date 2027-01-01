@@ -84,7 +84,10 @@ export function createToolExecutors(
         }
         const data = await blobToBase64(shot.blob);
         return {
-          result: '已拍下当前这一页（含用户笔迹），图片见下。请结合图片看用户圈画。',
+          result:
+            '已拍下当前这一页（含用户笔迹），图片见下。' +
+            '**这是整页**：包括屏幕上没显示出来的下半部分 —— 不要以为图片只含当前可见区域。' +
+            '请结合图片看用户圈画、手写和图表。',
           images: [{ data, mimeType: shot.mime }],
         };
       } catch (err) {
@@ -99,8 +102,23 @@ export function createToolExecutors(
       const op = asString(args['op']);
       const region = asString(args['region']);
       const html = asString(args['html']);
-      const targetPageId = state.aiPageId !== '' ? state.aiPageId : state.currentPageId;
+      const pageArg = typeof args['page'] === 'number' ? args['page'] : undefined;
+      let targetPageId = state.aiPageId !== '' ? state.aiPageId : state.currentPageId;
+      if (pageArg !== undefined) {
+        const requested = state.board.pages[Math.trunc(pageArg) - 1];
+        if (requested === undefined) {
+          return {
+            result: `没有第 ${String(pageArg)} 页 —— 这块板一共 ${String(state.board.pages.length)} 页。`,
+            isError: true,
+          };
+        }
+        targetPageId = requested.id;
+      }
       const targetPage = pageOf(state.board, targetPageId);
+
+      // 用户点名了别的页：改完不要把界面硬拽走（他可能正在看这一页），
+      // 但要让模型知道自己改的是哪一页。
+      const explicitOtherPage = pageArg !== undefined && targetPage.id !== state.aiPageId;
 
       if (op === 'new_page') {
         // 当前页还是空的就不必再开一页 —— 真实模型实测会因为容量被拒
@@ -152,7 +170,12 @@ export function createToolExecutors(
       // 不强行把用户拽回模型那一页：用户可能正翻看旧页。
       // 模型新开页时上面已经主动带过去了；原地改写时本来就在当前页。
       if (op === 'append' || op === 'set' || op === 'remove') {
-        notice?.show(describeWriteNotice(op, region));
+        if (explicitOtherPage) {
+          const number = state.board.pages.findIndex((p) => p.id === targetPage.id) + 1;
+          notice?.show(`AI 改了第 ${String(number)} 页（你正看的这一页没动）`);
+        } else {
+          notice?.show(describeWriteNotice(op, region));
+        }
       }
 
       const current = pageOf(state.board, state.aiPageId);

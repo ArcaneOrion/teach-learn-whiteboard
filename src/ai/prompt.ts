@@ -19,6 +19,8 @@ export interface PromptContext {
   pageCount: number;
   /** 当前页大约多满（0~1；超过它会拒绝 append） */
   pageFill: number;
+  /** 整块板每一页的页号 + 区域名（让 AI 能定点改任意一页） */
+  pages?: readonly { number: number; regions: readonly string[] }[];
   /** 用户上传了几份资料（M7）。0 的话就不提检索工具 */
   materialCount?: number;
 }
@@ -32,6 +34,16 @@ export function systemPrompt(ctx: PromptContext): string {
     `你现在在第 ${String(ctx.pageNumber)} / ${String(ctx.pageCount)} 页，` +
     `这一页大约已经用了 ${String(Math.round(ctx.pageFill * 100))}%。` +
     (ctx.pageFill >= 0.7 ? '这一页快满了，下一块请先 new_page 再写。' : '');
+  const allPages =
+    ctx.pages !== undefined && ctx.pages.length > 0
+      ? '整块板的页（用 board_write 的 page 参数可以**直接改任意一页**，不用翻回去）：' +
+        ctx.pages
+          .map((p) =>
+            `第${String(p.number)}页：${p.regions.length > 0 ? p.regions.join('、') : '（空）'}`,
+          )
+          .join('；') +
+        '。'
+      : '';
 
   /**
    * 只有用户真的传过资料才提检索工具。
@@ -87,7 +99,7 @@ export function systemPrompt(ctx: PromptContext): string {
     '那会变成屏幕上重复两遍的按钮和文字。板上只需要写问题本身。',
     '',
     '## 板面现状',
-    `板的名字是「${ctx.boardTitle}」。${page}${regions}`,
+    `板的名字是「${ctx.boardTitle}」。${page}${regions}${allPages}`,
     materials,
     '',
     '## 看用户的笔迹：capture_page',

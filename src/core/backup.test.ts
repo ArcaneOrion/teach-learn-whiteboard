@@ -178,7 +178,7 @@ describe('parseBackup —— 防御性', () => {
 
 describe('文件名与摘要', () => {
   it('文件名带日期，方便用户分辨', () => {
-    expect(backupFileName(new Date(2026, 8, 15, 13, 0).getTime())).toBe('共写白板-备份-2026-09-15.json');
+    expect(backupFileName(new Date(2026, 8, 15, 13, 0).getTime())).toBe('AI教学白板-备份-2026-09-15.json');
   });
 
   it('摘要说清里面有多少东西（导入前让用户确认没选错）', () => {

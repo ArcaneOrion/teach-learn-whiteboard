@@ -229,3 +229,40 @@ describe('board_write 的分页行为', () => {
     expect(outcome.result).toContain('new_page');
   });
 });
+
+describe('跨页修改（page 参数）', () => {
+  it('★ 指定 page 可以改用户点名的别的页，不改模型当前轮的那一页', async () => {
+    const { run, state } = makeHarness();
+    await run({ op: 'append', region: '第一页表格', html: '<p>旧表格</p>' });
+    await run({ op: 'new_page' });
+    await run({ op: 'append', region: '第二页', html: '<p>第二页内容</p>' });
+    const aiPage = state.aiPageId;
+
+    const outcome = await run({ op: 'set', page: 1, region: '第一页表格', html: '<p>改短的三行</p>' });
+
+    expect(outcome.isError).toBeUndefined();
+    expect(state.board.pages[0]?.blocks[0]?.html).toBe('<p>改短的三行</p>');
+    expect(pageOf(state.board, aiPage).blocks[0]?.html).toBe('<p>第二页内容</p>');
+    // 不把用户正看的页面拽走
+    expect(state.currentPageId).toBe(state.board.pages[1]?.id);
+  });
+
+  it('page 超出范围时明确报错，不写错地方', async () => {
+    const { run, state } = makeHarness();
+    const outcome = await run({ op: 'set', page: 9, region: 'x', html: '<p>y</p>' });
+    expect(outcome.isError).toBe(true);
+    expect(outcome.result).toContain('一共 1 页');
+    expect(state.board.pages[0]?.blocks).toHaveLength(0);
+  });
+
+  it('不传 page 时仍然是这一轮写的那一页（旧行为不变）', async () => {
+    const { run, state } = makeHarness();
+    await run({ op: 'append', region: 'a', html: '<p>A</p>' });
+    await run({ op: 'new_page' });
+    await run({ op: 'append', region: 'b', html: '<p>B</p>' });
+    await run({ op: 'set', region: 'b', html: '<p>B2</p>' });
+
+    expect(state.board.pages[0]?.blocks[0]?.html).toBe('<p>A</p>');
+    expect(state.board.pages[1]?.blocks[0]?.html).toBe('<p>B2</p>');
+  });
+});

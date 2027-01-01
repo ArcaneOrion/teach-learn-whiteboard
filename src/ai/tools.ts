@@ -26,6 +26,7 @@ export const boardTools: Tool[] = [
     name: TOOL_BOARD_WRITE,
     description: [
       '在**当前这一页**白板上写入、修改或翻页。',
+      '如果用户要改**别的页**（例如「把第 1 页的表格改短」），传 page=页码（从 1 开始），就能直接改那一页，不用翻回去。',
       '教学像老师转身黑板：每次只写一小块，写完停下让用户看。',
       '默认用 append 在当前页末尾追加一小块；',
       '要修改已经写过的某一块，用 set 并指定它的 region（只改这一块，别重写整页）；',
@@ -56,6 +57,13 @@ export const boardTools: Tool[] = [
       ),
       html: Type.Optional(
         Type.String({ description: 'HTML 片段。op=remove / op=new_page 时省略。' }),
+      ),
+      page: Type.Optional(
+        Type.Number({
+          description:
+            '要操作第几页（从 1 开始）。省略 = 这一轮正在写的那一页。' +
+            '用户点名要改某一页时填它 —— 不必先翻页。',
+        }),
       ),
     }),
   },

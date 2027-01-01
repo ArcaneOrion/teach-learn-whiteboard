@@ -1,9 +1,9 @@
 {
   "name": "teach-learn-whiteboard",
   "private": true,
-  "version": "0.1.11",
+  "version": "0.1.12",
   "type": "module",
-  "description": "共写白板 —— 安卓本地学习白板",
+  "description": "AI教学白板 —— 安卓本地学习白板",
   "scripts": {
     "predev": "node scripts/sync-pdfjs-assets.mjs",
     "dev": "vite",

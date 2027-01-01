@@ -181,13 +181,13 @@ export function parseBackup(text: string): BackupFile {
   };
 }
 
-/** 人类可读的导出文件名，例如 `共写白板-备份-2026-09-15.json` */
+/** 人类可读的导出文件名，例如 `AI教学白板-备份-2026-09-15.json` */
 export function backupFileName(now: number): string {
   const d = new Date(now);
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
-  return `共写白板-备份-${y}-${m}-${day}.json`;
+  return `AI教学白板-备份-${y}-${m}-${day}.json`;
 }
 
 /** 备份里有什么（导入前给用户看，让他确认没选错文件） */

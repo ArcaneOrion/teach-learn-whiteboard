@@ -12,7 +12,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
  */
 const config: CapacitorConfig = {
   appId: 'com.arcaneorion.whiteboard',
-  appName: '共写白板',
+  appName: 'AI教学白板',
   webDir: 'dist',
   android: {
     zoomEnabled: false,
