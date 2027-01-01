@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { apkName, keepHistorical } from './build-apk.mjs';
+import { apkName, keepHistorical, resolveBuildVersion } from './build-apk.mjs';
 
 describe('apkName', () => {
   it('文件名带版本号', () => {
@@ -32,5 +32,19 @@ describe('keepHistorical', () => {
 
   it('空目录返回空', () => {
     expect(keepHistorical([])).toEqual([]);
+  });
+});
+describe('resolveBuildVersion（指定版本）', () => {
+  it('默认还是补丁号 +1', () => {
+    expect(resolveBuildVersion([], '0.1.15')).toBe('0.1.16');
+  });
+
+  it('★ --version 0.2.0 原样用 0.2.0，不再自动 +1', () => {
+    expect(resolveBuildVersion(['--version', '0.2.0'], '0.1.15')).toBe('0.2.0');
+  });
+
+  it('--version 后面没给版本号要报错，不能瞎猜', () => {
+    expect(() => resolveBuildVersion(['--version'], '0.1.15')).toThrow();
+    expect(() => resolveBuildVersion(['--version', ''], '0.1.15')).toThrow();
   });
 });

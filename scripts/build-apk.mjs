@@ -32,6 +32,27 @@ import { fileURLToPath } from 'node:url';
 
 import { bumpPatch, readVersion, stamp, toVersionCode } from './version.mjs';
 
+/**
+ * 决定这次打包用哪个版本。
+ *
+ * 默认还是「补丁号 +1」（安卓靠 versionCode 判断新旧，不递增会被拒装）。
+ * 但主/次版本号（例如 0.1.15 → 0.2.0）得人来定 —— 脚本只会动最后一位，
+ * 所以提供一个显式指定：
+ *
+ *   node scripts/build-apk.mjs --version 0.2.0
+ *
+ * 这种时候原样用指定版本，不再自动 +1（否则 0.2.0 会变成 0.2.1）。
+ */
+export function resolveBuildVersion(argv, current) {
+  const at = argv.indexOf('--version');
+  if (at === -1) return bumpPatch(current);
+  const wanted = argv[at + 1];
+  if (wanted === undefined || wanted === '') {
+    throw new Error('--version 后面要跟版本号，例如 --version 0.2.0');
+  }
+  return wanted;
+}
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ANDROID = join(ROOT, 'android');
 const APK_OUT = join(ANDROID, 'app/build/outputs/apk/debug/app-debug.apk');
@@ -87,8 +108,8 @@ export function keepHistorical(names) {
 }
 
 function main() {
-  // ── ① 版本 +1（三个文件一起刷，只留一个来源）──
-  const version = bumpPatch(readVersion());
+  // ── ① 版本（默认补丁号 +1；可用 --version 显式指定，那时不再 +1）──
+  const version = resolveBuildVersion(process.argv.slice(2), readVersion());
   stamp(version);
   console.log(`\n▸ 版本 ${version}（versionCode ${toVersionCode(version)}）\n`);
 
