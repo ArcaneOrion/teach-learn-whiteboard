@@ -1,7 +1,7 @@
 {
   "name": "teach-learn-whiteboard",
   "private": true,
-  "version": "0.1.14",
+  "version": "0.1.15",
   "type": "module",
   "description": "AI教学白板 —— 安卓本地学习白板",
   "scripts": {
