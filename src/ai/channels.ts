@@ -46,6 +46,66 @@ export interface ChannelConfig {
    * 如果端点的模型确实只吃文字，把它设为 false 即可。
    */
   supportsVision?: boolean;
+  /**
+   * 自定义 HTTP 请求头（DSH 的 Provider.headers 同款）。
+   *
+   * 有些网关要求额外头（鉴权、版本、路由），或者某些模型需要发一个开关头。
+   * 合并进每个请求，覆盖同名默认头。
+   */
+  headers?: Record<string, string>;
+  /**
+   * 请求超时（毫秒，DSH 的 timeoutMs）。
+   *
+   * 默认不开（交给 SDK 自己的 10 分钟）；填了就对每次请求生效 ——
+   * 网络差/模型慢的端点可以调大，本地小模型可以调小以免一直等。
+   */
+  timeoutMs?: number;
+  /**
+   * 失败重试次数（DSH 的 retryPolicy / maxRetriesPerCandidate）。
+   *
+   * 默认 2（SDK 默认）。设为 0 就是不重试。只对网络/超时/5xx 这类可重试错误生效。
+   */
+  maxRetries?: number;
+  /** 上下文窗口（token）。DSH 的 contextWindow；决定上下文能带多长。 */
+  contextWindow?: number;
+  /** 单次输出上限（token）。DSH 的 maxTokens。 */
+  maxTokens?: number;
+  /** 温度（DSH 的 temperature），0~2。不填用模型默认。 */
+  temperature?: number;
+  /**
+   * 模型的额外采样参数（DSH 的 samplingParams）—— 原样合并进请求体。
+   *
+   * 例如 top_p / top_k / repetition_penalty。JSON 对象。
+   */
+  samplingParams?: Record<string, unknown>;
+  /**
+   * 模型是否支持推理档位（DSH 的 reasoningEfforts）。
+   *
+   * 不填 = 按模型名猜（含 reasoner/r1/o1/o3/o4/deepseek-v4 等视为支持）。
+   */
+  reasoning?: boolean;
+  /**
+   * 兼容性覆写（DSH 的 compat，pi-ai 的 OpenAICompletionsCompat）。
+   *
+   * 只挑真正影响请求格式的几项：
+   *   thinkingFormat           思考参数怎么发（openai 的 reasoning_effort / deepseek 的 thinking / qwen 的 enable_thinking…）
+   *   supportsReasoningEffort 端点认不认 reasoning_effort
+   *   supportsUsageInStreaming 流式响应里带不带 token 用量
+   */
+  compat?: {
+    thinkingFormat?: string;
+    supportsReasoningEffort?: boolean;
+    supportsUsageInStreaming?: boolean;
+    /** 用哪个字段传 max tokens（DSH 的 compat.maxTokensField，实测商汤用 max_tokens） */
+    maxTokensField?: string;
+  };
+  /**
+   * 提示缓存保留策略（DSH 的 cacheRetention）。
+   *
+   * none / short / long —— 长对话省钱的关键；不填 = SDK 默认（short）。
+   * 端点不支持的话会被忽略，不会报错。
+   */
+  cacheRetention?: 'none' | 'short' | 'long';
 }
 
 /** 内置渠道。填的时候必须是**公开可用**的地址。 */
@@ -96,6 +156,12 @@ export function makeModel(params: {
   channelId: string;
   baseUrl: string;
   supportsVision?: boolean;
+  contextWindow?: number;
+  maxTokens?: number;
+  reasoning?: boolean;
+  compat?: ChannelConfig['compat'];
+  /** 渠道级的自定义头（模型级没有单独的 headers 字段，统一走渠道） */
+  headers?: Record<string, string>;
 }): Model<'openai-completions'> {
   return {
     id: params.modelId,
@@ -103,14 +169,35 @@ export function makeModel(params: {
     api: 'openai-completions',
     provider: params.channelId,
     baseUrl: params.baseUrl,
-    reasoning: false,
+    reasoning: params.reasoning ?? guessReasoning(params.modelId),
     // 默认开启图片：见 ChannelConfig.supportsVision 的说明。
     // 显式传 false 才关掉（纯文本模型 / 端点会因 image_url 报错时）。
     input: params.supportsVision === false ? ['text'] : ['text', 'image'],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: DEFAULT_CONTEXT_WINDOW,
-    maxTokens: DEFAULT_MAX_TOKENS,
+    contextWindow: positive(params.contextWindow, DEFAULT_CONTEXT_WINDOW),
+    maxTokens: positive(params.maxTokens, DEFAULT_MAX_TOKENS),
+    ...(params.headers !== undefined && Object.keys(params.headers).length > 0
+      ? { headers: params.headers }
+      : {}),
+    ...(params.compat !== undefined && Object.keys(params.compat).length > 0
+      ? { compat: params.compat as NonNullable<Model<'openai-completions'>['compat']> }
+      : {}),
   };
+}
+
+/** 正整数兜底：配置里填 0 / 负数 / NaN 一律回默认，别把 SDK 弄崩 */
+function positive(value: number | undefined, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
+}
+
+/**
+ * 没显式配置推理能力时按模型名猜。
+ *
+ * DSH 的 reasoning 是显式字段；这里只在用户没关也没开时猜一个 ——
+ * 猜错了也不致命（只是 thinking 档位/思考参数是否有），而且用户可以在渠道里覆盖。
+ */
+function guessReasoning(modelId: string): boolean {
+  return /reasoner|reasoning|deepseek[-_]?r1|[-_]o[134](?:[-_]|$)|qwq|thinking|v4\.1|r1/i.test(modelId);
 }
 
 export interface ChannelRegistry {
@@ -159,6 +246,11 @@ export function buildRegistry(
             channelId: channel.id,
             baseUrl: channel.baseUrl,
             supportsVision: channel.supportsVision,
+            contextWindow: channel.contextWindow,
+            maxTokens: channel.maxTokens,
+            reasoning: channel.reasoning,
+            headers: channel.headers,
+            compat: channel.compat,
           }),
         ),
         api: openAICompletionsApi(),

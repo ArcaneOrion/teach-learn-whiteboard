@@ -10,6 +10,43 @@
 
 import type { ChannelConfig } from '../ai/channels';
 
+/**
+ * 解析「每行一个 Key: Value」的额外请求头。
+ *
+ * 宽容解析：空行忽略；没有冒号的行当作错误（不要静默丢掉 ——
+ * 用户填了头却没用上会以为生效了，排查起来很冤）。
+ */
+export function parseHeaders(text: string): { headers?: Record<string, string>; error?: string } {
+  const out: Record<string, string> = {};
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (line === '') continue;
+    const at = line.indexOf(':');
+    if (at <= 0) return { error: `请求头格式不对（要写 Key: Value）：${line.slice(0, 24)}` };
+    const key = line.slice(0, at).trim();
+    const value = line.slice(at + 1).trim();
+    if (key === '') return { error: `请求头缺少名字：${line.slice(0, 24)}` };
+    out[key] = value;
+  }
+  return Object.keys(out).length > 0 ? { headers: out } : {};
+}
+
+/** 把请求头对象格式化成表单里「每行一个 Key: Value」的文本 */
+export function formatHeaders(headers: Record<string, string> | undefined): string {
+  if (headers === undefined) return '';
+  return Object.entries(headers)
+    .map(([k, v]) => `${k}: ${v}`)
+    .join('\n');
+}
+
+/** 把表单里的数字字符串读成 number；空串 = undefined（不覆盖默认） */
+function readNumber(value: string): number | undefined {
+  const trimmed = value.trim();
+  if (trimmed === '') return undefined;
+  const n = Number(trimmed);
+  return Number.isFinite(n) ? n : NaN;
+}
+
 export interface SettingsPanelCallbacks {
   /** 用户新增了一个渠道 */
   onAdd: (channel: ChannelConfig) => Promise<void>;
@@ -39,6 +76,19 @@ export class SettingsPanel {
   private readonly keyInput: HTMLInputElement;
   private readonly modelsInput: HTMLInputElement;
   private readonly visionInput: HTMLInputElement;
+  private readonly timeoutInput: HTMLInputElement;
+  private readonly retriesInput: HTMLInputElement;
+  private readonly contextInput: HTMLInputElement;
+  private readonly maxTokensInput: HTMLInputElement;
+  private readonly temperatureInput: HTMLInputElement;
+  private readonly reasoningSelect: HTMLSelectElement;
+  private readonly headersInput: HTMLTextAreaElement;
+  private readonly paramsInput: HTMLTextAreaElement;
+  private readonly thinkingInput: HTMLInputElement;
+  private readonly effortSelect: HTMLSelectElement;
+  private readonly usageSelect: HTMLSelectElement;
+  private readonly cacheSelect: HTMLSelectElement;
+  private readonly maxFieldSelect: HTMLSelectElement;
   /** 表单标题（编辑时变成「编辑渠道」） */
   private readonly formTitle: HTMLElement;
   /** 表单提交按钮（编辑时文案变成「保存修改」） */
@@ -60,6 +110,19 @@ export class SettingsPanel {
     this.keyInput = el<HTMLInputElement>(this.dialog, '#f-key');
     this.modelsInput = el<HTMLInputElement>(this.dialog, '#f-models');
     this.visionInput = el<HTMLInputElement>(this.dialog, '#f-vision');
+    this.timeoutInput = el<HTMLInputElement>(this.dialog, '#f-timeout');
+    this.retriesInput = el<HTMLInputElement>(this.dialog, '#f-retries');
+    this.contextInput = el<HTMLInputElement>(this.dialog, '#f-context');
+    this.maxTokensInput = el<HTMLInputElement>(this.dialog, '#f-maxtokens');
+    this.temperatureInput = el<HTMLInputElement>(this.dialog, '#f-temperature');
+    this.reasoningSelect = el<HTMLSelectElement>(this.dialog, '#f-reasoning');
+    this.headersInput = el<HTMLTextAreaElement>(this.dialog, '#f-headers');
+    this.paramsInput = el<HTMLTextAreaElement>(this.dialog, '#f-params');
+    this.thinkingInput = el<HTMLInputElement>(this.dialog, '#f-thinking');
+    this.effortSelect = el<HTMLSelectElement>(this.dialog, '#f-effort');
+    this.usageSelect = el<HTMLSelectElement>(this.dialog, '#f-usage');
+    this.cacheSelect = el<HTMLSelectElement>(this.dialog, '#f-cache');
+    this.maxFieldSelect = el<HTMLSelectElement>(this.dialog, '#f-maxfield');
     this.formTitle = el<HTMLElement>(this.dialog, '#f-form-title');
     this.submitBtn = el<HTMLButtonElement>(this.dialog, '#f-add');
     this.cancelEditBtn = el<HTMLButtonElement>(this.dialog, '#f-cancel');
@@ -94,6 +157,33 @@ export class SettingsPanel {
     this.urlInput.value = channel.baseUrl;
     this.modelsInput.value = channel.modelIds.join(', ');
     this.visionInput.checked = channel.supportsVision !== false;
+    this.timeoutInput.value = channel.timeoutMs === undefined ? '' : String(channel.timeoutMs);
+    this.retriesInput.value = channel.maxRetries === undefined ? '' : String(channel.maxRetries);
+    this.contextInput.value = channel.contextWindow === undefined ? '' : String(channel.contextWindow);
+    this.maxTokensInput.value = channel.maxTokens === undefined ? '' : String(channel.maxTokens);
+    this.temperatureInput.value = channel.temperature === undefined ? '' : String(channel.temperature);
+    this.reasoningSelect.value =
+      channel.reasoning === undefined ? '' : channel.reasoning ? 'yes' : 'no';
+    this.headersInput.value = formatHeaders(channel.headers);
+    this.paramsInput.value =
+      channel.samplingParams === undefined || Object.keys(channel.samplingParams).length === 0
+        ? ''
+        : JSON.stringify(channel.samplingParams);
+    this.thinkingInput.value = channel.compat?.thinkingFormat ?? '';
+    this.effortSelect.value =
+      channel.compat?.supportsReasoningEffort === undefined
+        ? ''
+        : channel.compat.supportsReasoningEffort
+          ? 'yes'
+          : 'no';
+    this.usageSelect.value =
+      channel.compat?.supportsUsageInStreaming === undefined
+        ? ''
+        : channel.compat.supportsUsageInStreaming
+          ? 'yes'
+          : 'no';
+    this.cacheSelect.value = channel.cacheRetention ?? '';
+    this.maxFieldSelect.value = channel.compat?.maxTokensField ?? '';
     // Key 不回显（密码框），留空表示不改
     this.keyInput.value = '';
     this.keyInput.placeholder = '留空 = 不改原来的 Key';
@@ -120,6 +210,19 @@ export class SettingsPanel {
     this.keyInput.value = '';
     this.modelsInput.value = '';
     this.visionInput.checked = true;
+    this.timeoutInput.value = '';
+    this.retriesInput.value = '';
+    this.contextInput.value = '';
+    this.maxTokensInput.value = '';
+    this.temperatureInput.value = '';
+    this.reasoningSelect.value = '';
+    this.headersInput.value = '';
+    this.paramsInput.value = '';
+    this.thinkingInput.value = '';
+    this.effortSelect.value = '';
+    this.usageSelect.value = '';
+    this.cacheSelect.value = '';
+    this.maxFieldSelect.value = '';
   }
 
   private render(channels: readonly ChannelConfig[]): void {
@@ -217,7 +320,66 @@ export class SettingsPanel {
     }
     this.setError('');
 
+    // ── 高级选项（都可留空 = 用默认）──
+    const timeoutMs = readNumber(this.timeoutInput.value);
+    const maxRetries = readNumber(this.retriesInput.value);
+    const contextWindow = readNumber(this.contextInput.value);
+    const maxTokens = readNumber(this.maxTokensInput.value);
+    const temperature = readNumber(this.temperatureInput.value);
+    if (Number.isNaN(timeoutMs ?? 0) || Number.isNaN(maxRetries ?? 0) ||
+        Number.isNaN(contextWindow ?? 0) || Number.isNaN(maxTokens ?? 0) ||
+        Number.isNaN(temperature ?? 0)) {
+      this.setError('高级选项里的数字没填对（留空 = 用默认，不要填文字）。');
+      return;
+    }
+    if (temperature !== undefined && (temperature < 0 || temperature > 2)) {
+      this.setError('温度要在 0~2 之间。');
+      return;
+    }
+    const parsedHeaders = parseHeaders(this.headersInput.value);
+    if (parsedHeaders.error !== undefined) {
+      this.setError(parsedHeaders.error);
+      return;
+    }
+    let samplingParams: Record<string, unknown> | undefined;
+    const paramsText = this.paramsInput.value.trim();
+    if (paramsText !== '') {
+      try {
+        const parsed: unknown = JSON.parse(paramsText);
+        if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          this.setError('额外请求参数要是一个 JSON 对象，例如 {"top_p": 0.9}。');
+          return;
+        }
+        samplingParams = parsed as Record<string, unknown>;
+      } catch {
+        this.setError('额外请求参数不是合法 JSON。');
+        return;
+      }
+    }
+    const reasoningValue = this.reasoningSelect.value;
+    const reasoning =
+      reasoningValue === '' ? undefined : reasoningValue === 'yes';
+    const thinkingFormat = this.thinkingInput.value.trim();
+    const compat: NonNullable<ChannelConfig['compat']> = {};
+    if (thinkingFormat !== '') compat.thinkingFormat = thinkingFormat;
+    if (this.effortSelect.value !== '') compat.supportsReasoningEffort = this.effortSelect.value === 'yes';
+    if (this.usageSelect.value !== '') compat.supportsUsageInStreaming = this.usageSelect.value === 'yes';
+    if (this.maxFieldSelect.value !== '') compat.maxTokensField = this.maxFieldSelect.value;
+
     const vision = this.visionInput.checked;
+    const advanced: Partial<ChannelConfig> = {};
+    if (timeoutMs !== undefined) advanced.timeoutMs = timeoutMs;
+    if (maxRetries !== undefined) advanced.maxRetries = maxRetries;
+    if (contextWindow !== undefined) advanced.contextWindow = contextWindow;
+    if (maxTokens !== undefined) advanced.maxTokens = maxTokens;
+    if (temperature !== undefined) advanced.temperature = temperature;
+    if (reasoning !== undefined) advanced.reasoning = reasoning;
+    if (parsedHeaders.headers !== undefined) advanced.headers = parsedHeaders.headers;
+    if (samplingParams !== undefined) advanced.samplingParams = samplingParams;
+    if (Object.keys(compat).length > 0) advanced.compat = compat;
+    if (this.cacheSelect.value !== '') {
+      advanced.cacheRetention = this.cacheSelect.value as 'none' | 'short' | 'long';
+    }
     const editing = this.editing;
     const channel: ChannelConfig = editing === null
       ? {
@@ -228,6 +390,7 @@ export class SettingsPanel {
           kind: 'user',
           unstable: false,
           supportsVision: vision,
+          ...advanced,
         }
       : {
           ...editing,
@@ -235,7 +398,28 @@ export class SettingsPanel {
           baseUrl,
           modelIds,
           supportsVision: vision,
+          ...advanced,
         };
+
+    /**
+     * 编辑时把「用户清空了的」高级字段真的删掉。
+     *
+     * `{...editing, ...advanced}` 只会覆盖填了的字段 —— 用户把超时清空、
+     * 把额外请求头删光，旧值还会原样留着，看起来像没保存成功。
+     * 所以这里按表单当前状态，把留空的字段显式 delete 掉。
+     */
+    if (this.editing !== null) {
+      if (timeoutMs === undefined) delete channel.timeoutMs;
+      if (maxRetries === undefined) delete channel.maxRetries;
+      if (contextWindow === undefined) delete channel.contextWindow;
+      if (maxTokens === undefined) delete channel.maxTokens;
+      if (temperature === undefined) delete channel.temperature;
+      if (reasoning === undefined) delete channel.reasoning;
+      if (parsedHeaders.headers === undefined) delete channel.headers;
+      if (samplingParams === undefined) delete channel.samplingParams;
+      if (Object.keys(compat).length === 0) delete channel.compat;
+      if (this.cacheSelect.value === '') delete channel.cacheRetention;
+    }
 
     if (editing === null) await this.callbacks.onAdd(channel);
     else await this.callbacks.onUpdate(channel);
@@ -248,4 +432,5 @@ export class SettingsPanel {
 
     await this.refresh();
   }
+
 }

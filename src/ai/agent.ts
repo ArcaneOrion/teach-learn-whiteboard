@@ -61,6 +61,14 @@ export interface RunTurnOptions extends TurnCallbacks {
   signal?: AbortSignal;
   /** 换掉底层的 fetch（测试用）。省略时会自动套上 corsSafeFetch */
   fetch?: FetchLike;
+  /** 请求级选项（超时 / 重试 / 温度 / 额外采样参数）—— 来自渠道配置 */
+  requestOptions?: {
+    timeoutMs?: number;
+    maxRetries?: number;
+    temperature?: number;
+    samplingParams?: Record<string, unknown>;
+    cacheRetention?: 'none' | 'short' | 'long';
+  };
 }
 
 export interface TurnResult {
@@ -130,6 +138,7 @@ export async function runTurn(opts: RunTurnOptions): Promise<TurnResult> {
     const stream = opts.models.stream(opts.model, opts.context, {
       signal: opts.signal,
       fetch: fetchImpl,
+      ...(opts.requestOptions ?? {}),
     });
 
     for await (const event of stream) {

@@ -217,6 +217,82 @@
           <input type="checkbox" id="f-vision" checked />
           <span>模型能看图片（多模态）—— 关掉后「截图给 AI 看」不会发图</span>
         </label>
+        <details class="advanced" id="f-advanced">
+          <summary>高级选项（超时、重试、请求头、采样参数…）</summary>
+          <label class="field">
+            <span class="field__label">请求超时（毫秒）</span>
+            <input class="field__input" id="f-timeout" type="number" min="0" step="1000" placeholder="不填 = 默认" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field__label">失败重试次数</span>
+            <input class="field__input" id="f-retries" type="number" min="0" step="1" placeholder="不填 = 默认 2 次" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field__label">上下文窗口（token）</span>
+            <input class="field__input" id="f-context" type="number" min="0" step="1024" placeholder="不填 = 65536" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field__label">最大输出（token）</span>
+            <input class="field__input" id="f-maxtokens" type="number" min="0" step="256" placeholder="不填 = 8192" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field__label">温度（0~2）</span>
+            <input class="field__input" id="f-temperature" type="number" min="0" max="2" step="0.1" placeholder="不填 = 模型默认" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field__label">模型支持推理（思考）</span>
+            <select class="select" id="f-reasoning" aria-label="模型是否支持推理">
+              <option value="">自动判断</option>
+              <option value="yes">支持（开启思考）</option>
+              <option value="no">不支持</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">额外请求头（每行一个 Key: Value）</span>
+            <textarea class="field__input" id="f-headers" rows="2" placeholder="X-Api-Version: 2024-01-01" autocomplete="off"></textarea>
+          </label>
+          <label class="field">
+            <span class="field__label">额外请求参数（JSON）</span>
+            <textarea class="field__input" id="f-params" rows="2" placeholder='{"top_p": 0.9}' autocomplete="off"></textarea>
+          </label>
+          <label class="field">
+            <span class="field__label">思考参数格式（compat.thinkingFormat）</span>
+            <input class="field__input" id="f-thinking" type="text" placeholder="留空 = 自动" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field__label">端点支持 reasoning_effort</span>
+            <select class="select" id="f-effort" aria-label="是否支持 reasoning_effort">
+              <option value="">自动判断</option>
+              <option value="yes">支持</option>
+              <option value="no">不支持</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">流式响应带 token 用量</span>
+            <select class="select" id="f-usage" aria-label="流式响应是否带用量">
+              <option value="">自动判断</option>
+              <option value="yes">支持</option>
+              <option value="no">不支持</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">提示缓存保留</span>
+            <select class="select" id="f-cache" aria-label="提示缓存保留策略">
+              <option value="">默认</option>
+              <option value="none">不缓存</option>
+              <option value="short">短期</option>
+              <option value="long">长期</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">max tokens 字段名</span>
+            <select class="select" id="f-maxfield" aria-label="max tokens 字段名">
+              <option value="">自动判断</option>
+              <option value="max_tokens">max_tokens</option>
+              <option value="max_completion_tokens">max_completion_tokens</option>
+            </select>
+          </label>
+        </details>
         <button class="btn btn--primary" id="f-add" type="button">保存这个渠道</button>
         <button class="btn" id="f-cancel" type="button" hidden>取消编辑</button>
       </div>

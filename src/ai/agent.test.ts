@@ -403,3 +403,47 @@ describe('foldSystemIntoUser', () => {
     expect(foldSystemIntoUser(history, '   ').messages).toHaveLength(1);
   });
 });
+
+describe('请求级选项（来自渠道配置）', () => {
+  it('★ runTurn 会把 timeoutMs / maxRetries / temperature / samplingParams 传给 models.stream', async () => {
+    const h = makeHarness([fauxAssistantMessage([fauxText('好')])]);
+    const captured: Record<string, unknown>[] = [];
+    const original = h.models.stream.bind(h.models);
+    (h.models as unknown as { stream: (...a: unknown[]) => unknown }).stream = (
+      ...args: unknown[]
+    ) => {
+      captured.push(args[2] as Record<string, unknown>);
+      return original(...(args as Parameters<typeof original>));
+    };
+
+    await runTurn({
+      models: h.models,
+      model: h.model,
+      context: h.context,
+      execute: vi.fn(),
+      requestOptions: { timeoutMs: 120000, maxRetries: 0, temperature: 0.7, samplingParams: { top_p: 0.9 } },
+    });
+
+    expect(captured[0]?.timeoutMs).toBe(120000);
+    expect(captured[0]?.maxRetries).toBe(0);
+    expect(captured[0]?.temperature).toBe(0.7);
+    expect(captured[0]?.samplingParams).toEqual({ top_p: 0.9 });
+  });
+
+  it('没配 requestOptions 时不传多余字段（保持 SDK 默认）', async () => {
+    const h = makeHarness([fauxAssistantMessage([fauxText('好')])]);
+    const captured: Record<string, unknown>[] = [];
+    const original = h.models.stream.bind(h.models);
+    (h.models as unknown as { stream: (...a: unknown[]) => unknown }).stream = (
+      ...args: unknown[]
+    ) => {
+      captured.push(args[2] as Record<string, unknown>);
+      return original(...(args as Parameters<typeof original>));
+    };
+
+    await runTurn({ models: h.models, model: h.model, context: h.context, execute: vi.fn() });
+
+    expect(captured[0]?.timeoutMs).toBeUndefined();
+    expect(captured[0]?.maxRetries).toBeUndefined();
+  });
+});

@@ -158,6 +158,7 @@ export function createTurn(
         context: request,
         execute: tools.executeTool,
         signal,
+        requestOptions: channelRequestOptions(state),
         onTextDelta: (delta) => {
           turn.answer += delta;
           transcriptPanel?.notify();
@@ -208,4 +209,34 @@ export function createTurn(
   }
 
   return { sendTurn };
+}
+
+/**
+ * 从当前渠道读出请求级选项。
+ *
+ * 这些都是 DSH 里 provider profile 的字段；这里按渠道配置透传给 pi-ai。
+ * 只传有值的 —— 传 `undefined` 会被当成"显式未设置"，反而盖掉 SDK 默认。
+ */
+export function channelRequestOptions(state: AppState): {
+  timeoutMs?: number;
+  maxRetries?: number;
+  temperature?: number;
+  samplingParams?: Record<string, unknown>;
+  cacheRetention?: 'none' | 'short' | 'long';
+} {
+  const channel = state.userChannels.find((c) => c.id === state.activeChannelId);
+  if (channel === undefined) return {};
+  const out: {
+    timeoutMs?: number;
+    maxRetries?: number;
+    temperature?: number;
+    samplingParams?: Record<string, unknown>;
+    cacheRetention?: 'none' | 'short' | 'long';
+  } = {};
+  if (typeof channel.timeoutMs === 'number' && channel.timeoutMs > 0) out.timeoutMs = channel.timeoutMs;
+  if (typeof channel.maxRetries === 'number' && channel.maxRetries >= 0) out.maxRetries = channel.maxRetries;
+  if (typeof channel.temperature === 'number') out.temperature = channel.temperature;
+  if (channel.samplingParams !== undefined) out.samplingParams = channel.samplingParams;
+  if (channel.cacheRetention !== undefined) out.cacheRetention = channel.cacheRetention;
+  return out;
 }
