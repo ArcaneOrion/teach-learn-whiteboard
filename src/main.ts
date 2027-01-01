@@ -66,7 +66,7 @@ import { boot } from './app/boot';
 // ── 组合根 ─────────────────────────────────────────────────────
 
 // 备份里要写的版本号 —— scripts/version.mjs 就靠这行
-export const APP_VERSION = '0.1.10';
+export const APP_VERSION = '0.1.11';
 
 const el = getElements();
 const state = createAppState();
@@ -94,9 +94,14 @@ const feedback = createFeedbackMenu(state, el, status);
 const toolbar = createToolbar(state, el, view);
 state.onPageChanged = () => {
   toolbar.disarmClear();
+  toolbar.syncUndo();
   composer.setComposing(false);
 };
-state.recompose = view.recompose;
+// 每次重画都刷新撤销按钮：没笔迹时置灰，避免按了没反应
+state.recompose = () => {
+  view.recompose();
+  toolbar.syncUndo();
+};
 
 const channels = createChannels(state, el, composer.updateSendEnabled);
 state.activeModel = channels.activeModel;

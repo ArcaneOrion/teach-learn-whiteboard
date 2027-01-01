@@ -16,6 +16,8 @@ export interface AppToolbar {
   applyTool: () => void;
   /** 撤销「清空」的两步确认上膛（切板时调，不该跨板带着走） */
   disarmClear: () => void;
+  /** 按当前页有没有笔迹，刷新撤销按钮的可用状态（每次重画后调用） */
+  syncUndo: () => void;
 }
 
 function bindRadioGroup(selector: string, onPick: (el: HTMLElement) => void): void {
@@ -59,11 +61,23 @@ export function createToolbar(state: AppState, el: AppElements, view: BoardView)
     const theLog = state.log;
     if (theLog === null) return;
     const target = lastStroke(state.board, state.currentPageId);
-    if (target === null) return;
+    if (target === null) {
+      state.setStatus('这一页还没有笔迹可以撤销');
+      return;
+    }
     theLog.undoStroke(target.id, state.currentPageId);
     view.renderer.redrawAll();
     state.recompose();
+    const left = pageOf(state.board, state.currentPageId).strokes.length;
+    state.setStatus(`已撤销 1 笔 · 本页还剩 ${String(left)} 笔`);
+    syncUndo();
   });
+
+  function syncUndo(): void {
+    const hasStroke = lastStroke(state.board, state.currentPageId) !== null;
+    el.undoBtn.disabled = !hasStroke;
+    el.undoBtn.setAttribute('aria-label', hasStroke ? '撤销上一笔' : '没有可撤销的笔迹');
+  }
 
   /**
    * 「清空」的两步确认。
@@ -113,5 +127,5 @@ export function createToolbar(state: AppState, el: AppElements, view: BoardView)
 
   el.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  return { applyTool, disarmClear };
+  return { applyTool, disarmClear, syncUndo };
 }

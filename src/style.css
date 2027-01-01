@@ -423,6 +423,17 @@ body {
 .rail__btn:active {
   background: #f2efe8;
 }
+.rail__btn--undo {
+  background: #fff7ed;
+  color: #b45309;
+  font-size: 20px;
+}
+.rail__btn--undo:disabled {
+  opacity: 0.35;
+  background: transparent;
+  color: var(--muted);
+  cursor: default;
+}
 .rail__btn--ask {
   background: var(--accent);
   color: #fff;

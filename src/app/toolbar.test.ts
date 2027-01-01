@@ -12,6 +12,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createToolbar } from './toolbar';
+import { EventLog } from '../core/events';
+import { composeBoard } from '../core/board';
 import type { AppState } from './state';
 import type { AppElements } from './elements';
 import type { BoardView } from './boardView';
@@ -31,13 +33,21 @@ function makeDom() {
 
 function makeHarness() {
   makeDom();
+  const log = new EventLog({ boardId: 'b1', sessionId: 's1', deviceId: 'dev' });
+  log.newPage('user');
+  const page2 = log.all[log.all.length - 1]!.id;
   const state = {
     tool: 'pen',
     inkStyle: { color: '#1f2328', size: 4, erase: false },
-    board: { pages: [{ id: 'p1', blocks: [], strokes: [] }] },
-    currentPageId: 'p1',
-    log: null,
+    board: composeBoard('b1', log.all),
+    currentPageId: page2,
+    log,
+    setStatus: vi.fn(),
   } as unknown as AppState;
+
+  state.recompose = vi.fn(() => {
+    state.board = composeBoard('b1', log.all);
+  });
 
   const el = {
     canvas: document.querySelector<HTMLCanvasElement>('#ink')!,
@@ -50,11 +60,77 @@ function makeHarness() {
   } as unknown as BoardView;
 
   const toolbar = createToolbar(state, el, view);
-  return { state, el, toolbar };
+  return { state, el, toolbar, log, page2 };
 }
 
 beforeEach(() => {
   document.body.innerHTML = '';
+});
+
+describe('笔迹撤销按钮', () => {
+  const stroke = (id: string) => ({
+    id,
+    color: '#000',
+    size: 4,
+    erase: false,
+    source: 'pen' as const,
+    points: [{ x: 1, y: 2, pressure: 0.5, t: 1 }],
+  });
+
+  it('★ 点撤销会撤掉当前页最后一笔，并提示还剩几笔', () => {
+    const { state, el, log, page2 } = makeHarness();
+    log.writeStroke(stroke('s1'), page2);
+    log.writeStroke(stroke('s2'), page2);
+    state.board = composeBoard('b1', log.all);
+
+    el.undoBtn.click();
+
+    expect(state.board.pages[1]?.strokes.map((s) => s.id)).toEqual(['s1']);
+    expect(state.setStatus).toHaveBeenCalledWith('已撤销 1 笔 · 本页还剩 1 笔');
+  });
+
+  it('撤销只动当前页，不会误撤别的页', () => {
+    const { state, el, log, page2 } = makeHarness();
+    log.writeStroke(stroke('other'), undefined);
+    log.writeStroke(stroke('s1'), page2);
+    state.board = composeBoard('b1', log.all);
+
+    el.undoBtn.click();
+
+    expect(state.board.pages[0]?.strokes.map((s) => s.id)).toEqual(['other']);
+    expect(state.board.pages[1]?.strokes).toHaveLength(0);
+  });
+
+  it('当前页没笔迹时置灰，按了也不会出错', () => {
+    const { state, el, toolbar } = makeHarness();
+    toolbar.syncUndo();
+    expect(el.undoBtn.disabled).toBe(true);
+    // 置灰的按钮 click 不会触发处理器 —— 什么都不发生，也不会崩
+    expect(() => el.undoBtn.click()).not.toThrow();
+    expect(state.board.pages[1]?.strokes).toHaveLength(0);
+  });
+
+  it('有笔迹时按钮可用', () => {
+    const { state, el, log, page2, toolbar } = makeHarness();
+    log.writeStroke(stroke('s1'), page2);
+    state.board = composeBoard('b1', log.all);
+    toolbar.syncUndo();
+    expect(el.undoBtn.disabled).toBe(false);
+  });
+
+  it('能连续撤销多笔（每点一次少一笔）', () => {
+    const { state, el, log, page2 } = makeHarness();
+    log.writeStroke(stroke('s1'), page2);
+    log.writeStroke(stroke('s2'), page2);
+    log.writeStroke(stroke('s3'), page2);
+    state.board = composeBoard('b1', log.all);
+
+    el.undoBtn.click();
+    el.undoBtn.click();
+    el.undoBtn.click();
+
+    expect(state.board.pages[1]?.strokes).toHaveLength(0);
+  });
 });
 
 describe('单指拖动工具', () => {
